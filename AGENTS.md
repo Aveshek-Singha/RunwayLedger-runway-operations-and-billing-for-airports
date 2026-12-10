@@ -10,7 +10,7 @@ pnpm + Turborepo monorepo: `apps/api` (NestJS + Prisma), `apps/web` (Next.js). N
 
 ## Working in parallel
 
-Claude Code and Codex work on this repo at the same time. Before starting any ticket, read `docs/agents/parallel-work.md`. In short: work only in your own worktree folder, with your own database and ports; claim a ticket with your `agent:claude-code` or `agent:codex` label before coding; one ticket per branch and pull request; never merge.
+Claude Code and Codex work on this repo at the same time. Before starting any ticket, read `docs/agents/parallel-work.md`. In short: work only in your own worktree folder, with your own database and ports; claim a ticket with your `agent:claude-code` or `agent:codex` label before coding; one ticket per branch and pull request; never commit to or push `main`; never merge. Commit messages and pull request text never name an agent or AI tool. Claude Code never pushes or opens pull requests: it hands the person the commands to run.
 
 ## Agent skills
 

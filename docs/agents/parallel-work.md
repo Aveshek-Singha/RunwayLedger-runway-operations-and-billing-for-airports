@@ -39,8 +39,29 @@ Two agents work on this repo at the same time, each on its own ticket, in its ow
 - Name the branch for what it delivers, readable on its own in production history: `feature/<short-kebab-name>` for new behaviour (`feature/pricing-engine`, `feature/runway-configuration`), `fix/<short-kebab-name>` for a fix. Never put an agent or tool name in a branch name; the issue number goes in the pull request ("Closes #<n>"), not the branch.
 - Start from the latest main: `git fetch origin` then `git switch -c feature/<short-kebab-name> origin/main`.
 - One ticket per branch, one branch per pull request. Don't mix tickets.
-- Before opening the pull request: `git fetch origin`, `git rebase origin/main`, `pnpm install`, then `pnpm typecheck`, `pnpm test` and `pnpm build` must all pass with your database running.
-- Open the pull request with `Closes #<n>` in the body (use the `pr` skill). Never merge it: merging is the person's job.
+- Never commit to `main` and never push `main`. All work goes on a feature or fix branch.
+- Before handing over: `git fetch origin`, `git rebase origin/main`, `pnpm install`, then `pnpm typecheck`, `pnpm test` and `pnpm build` must all pass with your database running.
+- Commit messages and pull request text describe the change only. Never name an agent or AI tool (Claude, Claude Code, Codex): no `Co-Authored-By` trailers for them, no "Generated with" lines.
+- Never merge a pull request, and never mark one ready or approve it: merging is the person's job.
+
+### Handing over: Claude Code
+
+Claude Code never pushes and never opens, edits or merges pull requests. (`.claude/settings.json` blocks these commands.) When the branch is ready, it:
+
+1. Commits on the branch and leaves the worktree clean.
+2. Writes the pull request body (use the `pr` skill, `Closes #<n>`) to `.git/PR_BODY.md` in its worktree, which git never commits.
+3. Ends with the exact commands for the person to run, for example:
+
+   ```
+   git -C "H:\RunwayLedger-claude" push -u origin feature/<short-name>
+   gh pr create --repo Aveshek-Singha/RunwayLedger-runway-operations-and-billing-for-airports --head feature/<short-name> --base main --title "<title>" --body-file "H:\RunwayLedger-claude\.git\PR_BODY.md"
+   ```
+
+   For a branch that already has a pull request, `git push --force-with-lease` instead of `-u`, and `gh pr edit <number> --body-file ...` if the body changed.
+
+### Handing over: Codex
+
+Codex pushes its branch and opens the pull request with `Closes #<n>` in the body (use the `pr` skill). It never merges it.
 - After a pull request is merged, the ticket closes on its own; switch back to a fresh branch from `origin/main` for the next one.
 
 ## Files both agents touch
