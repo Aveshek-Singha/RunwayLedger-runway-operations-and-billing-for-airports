@@ -1,23 +1,12 @@
-import { ARRIVAL_STATE_LABELS } from "@runwayledger/contracts";
+import { ARRIVAL_STATE_LABELS, DEPARTURE_STATE_LABELS } from "@runwayledger/contracts";
 import { cx } from "./cx";
 import styles from "./status-badge.module.css";
 
-/** Arrival states, in the order a Movement moves through them (spec #1). Holding is optional and repeatable. */
-export const ARRIVAL_BADGE_LABELS = {
-  landing_requested: ARRIVAL_STATE_LABELS.landing_requested,
-  holding: "Holding",
-  cleared_to_land: ARRIVAL_STATE_LABELS.cleared_to_land,
-  landed: ARRIVAL_STATE_LABELS.landed,
-  on_stand: ARRIVAL_STATE_LABELS.on_stand,
-} as const;
+/** Arrival states, in the order a Movement moves through them. Holding is optional and repeatable. */
+export const ARRIVAL_BADGE_LABELS = ARRIVAL_STATE_LABELS;
 
-/** Departure states (spec #1). Waiting at stand is optional. */
-export const DEPARTURE_BADGE_LABELS = {
-  take_off_requested: "Take-off requested",
-  waiting_at_stand: "Waiting at stand",
-  cleared_for_take_off: "Cleared for take-off",
-  departed: "Departed",
-} as const;
+/** Departure states. Waiting at stand is optional. */
+export const DEPARTURE_BADGE_LABELS = DEPARTURE_STATE_LABELS;
 
 /** An Invoice is a draft Finance can change until it is issued; an issued Invoice never changes. */
 export const INVOICE_BADGE_LABELS = {
@@ -41,7 +30,7 @@ const LABELS: Labels = { arrival: ARRIVAL_BADGE_LABELS, departure: DEPARTURE_BAD
  */
 const TONES: { [K in keyof Labels]: Record<keyof Labels[K], BadgeTone> } = {
   arrival: { landing_requested: "neutral", holding: "attention", cleared_to_land: "live", landed: "settled", on_stand: "quiet" },
-  departure: { take_off_requested: "neutral", waiting_at_stand: "attention", cleared_for_take_off: "live", departed: "quiet" },
+  departure: { takeoff_requested: "neutral", waiting_at_stand: "attention", cleared_for_takeoff: "live", departed: "quiet" },
   invoice: { draft: "neutral", issued: "settled" },
 };
 

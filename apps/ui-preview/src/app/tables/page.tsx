@@ -60,6 +60,7 @@ const boardColumns: Column<Arrival>[] = [
 
 const nextStep: Partial<Record<Arrival["latestEntry"]["state"], string>> = {
   landing_requested: "Clear to land",
+  holding: "Clear to land",
   cleared_to_land: "Record landing",
   landed: "Assign stand",
 };

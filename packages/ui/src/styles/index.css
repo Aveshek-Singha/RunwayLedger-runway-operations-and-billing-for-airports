@@ -3,7 +3,7 @@
  * axes: light/mono/cool · posture: committed · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · weakest: V, an app shell shares its frame with every admin tool; the variety is spent on the board and the signage plates, not the frame */
 /* Hallmark · dismissed 41 · --color-attention-ink and --on-surface are both ink for different roles; neither is ever drawn as text on the other */
-/* Hallmark · finish-review: subagent · 8 findings · 3 resolved (6 one error treatment, 8 heads on one line, 1 phone board) 4 partial (2 figures at text-xl but no Holding row until contracts has the state; 3 date-time fields echo the value, native date filters still follow the browser locale; 4 phone bar down to three rows; 7 board states on the ink, paper wells kept borderless as the quieter rung) 1 answered (5 dialog and toast are shown live from their triggers and covered by tests) · gap: none */
+/* Hallmark · finish-review: subagent · 8 findings · 4 resolved (6 one error treatment, 8 heads on one line, 1 phone board, 2 figures at text-xl in 800 and a Holding row) 3 partial (3 date-time fields echo the value, native date filters still follow the browser locale; 4 phone bar down to three rows; 7 board states on the ink, paper wells kept borderless as the quieter rung) 1 answered (5 dialog and toast are shown live from their triggers and covered by tests) · gap: none */
 @import url("@fontsource/chivo-mono/latin-400.css");
 @import url("@fontsource/chivo-mono/latin-500.css");
 @import url("@fontsource/chivo-mono/latin-800.css");
