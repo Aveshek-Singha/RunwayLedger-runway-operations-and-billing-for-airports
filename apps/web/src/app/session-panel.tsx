@@ -56,6 +56,7 @@ function AirportSession() {
     <>
       <AirportSwitcher />
       {LIVE_BOARD_ROLES.some((allowed) => allowed === role) && <p><Link href="/arrivals">Live clearance board</Link></p>}
+      {isAirportRole(role) && <p><Link href="/movements">Movement history</Link></p>}
       {activeRole?.role && (
         <p>
           <Link href="/configuration">Runways and operating hours</Link>

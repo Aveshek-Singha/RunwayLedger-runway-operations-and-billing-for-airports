@@ -122,6 +122,157 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     });
     expect((await atc.get(path()).expect(200)).body[0]).toMatchObject({ passengers: 60, cargoKg: null });
     expect((await admin.get(historyPath).expect(200)).body).toEqual(secondCorrection);
+    expect((await atc.get(historyPath).expect(200)).body).toEqual(secondCorrection);
+  });
+
+  it("lists current Movement details so Airport users can find a history", async () => {
+    const { body: arrival } = await requestLanding().expect(201);
+    now = new Date("2030-01-07T02:01:00.000Z");
+    await atc.post(`${airportPath()}/movements/${arrival.id}/corrections`).set("Origin", ORIGIN)
+      .send({ field: "passengers", newValue: 58, reason: "Verified count" }).expect(200);
+
+    const { body: movements } = await admin.get(`${airportPath()}/movements`).expect(200);
+    expect(movements).toEqual([{
+      movementId: arrival.id, direction: "arrival", flightNumber: "TST101", passengers: 58, cargoKg: null,
+      latestState: "landing_requested", latestStateAt: "2030-01-07T02:00:00.000Z",
+    }]);
+  });
+
+  it("rejects no-op, invalid, unrelated, and unexplained corrections", async () => {
+    const { body: arrival } = await requestLanding().expect(201);
+    const correct = (input: object) => atc.post(`${airportPath()}/movements/${arrival.id}/corrections`)
+      .set("Origin", ORIGIN).send(input).expect(400);
+
+    await correct({ field: "passengers", newValue: 52, reason: "No change" });
+    await correct({ field: "passengers", newValue: 52.5, reason: "Fractional passengers" });
+    await correct({ field: "passengers", newValue: 53, reason: "   " });
+    await correct({ field: "cargoKg", newValue: 53, reason: "This is a passenger Movement" });
+    const history = await atc.get(`${airportPath()}/movements/${arrival.id}/history`).expect(200);
+    expect(history.body).toMatchObject({ passengers: 52, events: [{ type: "state", sequence: 1 }] });
+  });
+
+  it("shows the complete state history with its runway, stand, delay reason, actor, and time", async () => {
+    const { body: runway } = await configure("runways", { designator: "09/27", status: "closed" }).expect(201);
+    const { body: stand } = await configure("stands", { designator: "A01" }).expect(201);
+    await admin.put(`${airportPath()}/operating-hours`).set("Origin", ORIGIN)
+      .send({ windows: [{ weekday: 1, opensAt: "08:00", closesAt: "09:00" }] }).expect(200);
+    const { body: arrival } = await requestLanding().expect(201);
+    const historyPath = `${airportPath()}/movements/${arrival.id}/history`;
+
+    now = new Date("2030-01-07T02:01:00.000Z");
+    await atc.post(`${path()}/${arrival.id}/hold`).set("Origin", ORIGIN).send({ delayReason: "runway_closed" }).expect(200);
+    await admin.patch(`${airportPath()}/runways/${runway.id}/status`).set("Origin", ORIGIN).send({ status: "open" }).expect(200);
+    now = new Date("2030-01-07T02:02:00.000Z");
+    await atc.post(`${path()}/${arrival.id}/clear-to-land`).set("Origin", ORIGIN).send({ runwayId: runway.id }).expect(200);
+    now = new Date("2030-01-07T02:03:00.000Z");
+    await atc.post(`${path()}/${arrival.id}/record-landing`).set("Origin", ORIGIN).expect(200);
+    now = new Date("2030-01-07T02:04:00.000Z");
+    await atc.post(`${path()}/${arrival.id}/assign-stand`).set("Origin", ORIGIN).send({ standId: stand.id }).expect(200);
+
+    const { body: history } = await admin.get(historyPath).expect(200);
+    expect(history.events).toEqual([
+      {
+        type: "state", state: "landing_requested", sequence: 1, actorId: atcMember.userId,
+        occurredAt: "2030-01-07T02:00:00.000Z", runway: null, stand: null, delayReason: null,
+      },
+      {
+        type: "state", state: "holding", sequence: 2, actorId: atcMember.userId,
+        occurredAt: "2030-01-07T02:01:00.000Z", runway: null, stand: null, delayReason: "runway_closed",
+      },
+      {
+        type: "state", state: "cleared_to_land", sequence: 3, actorId: atcMember.userId,
+        occurredAt: "2030-01-07T02:02:00.000Z", runway: { id: runway.id, designator: "09/27" }, stand: null, delayReason: null,
+      },
+      {
+        type: "state", state: "landed", sequence: 4, actorId: atcMember.userId,
+        occurredAt: "2030-01-07T02:03:00.000Z", runway: { id: runway.id, designator: "09/27" }, stand: null, delayReason: null,
+      },
+      {
+        type: "state", state: "on_stand", sequence: 5, actorId: atcMember.userId,
+        occurredAt: "2030-01-07T02:04:00.000Z", runway: { id: runway.id, designator: "09/27" },
+        stand: { id: stand.id, designator: "A01" }, delayReason: null,
+      },
+    ]);
+  });
+
+  it("shows corrected cargo values for departures and their history", async () => {
+    const { body: stand } = await configure("stands", { designator: "A02" }).expect(201);
+    const { body: departure } = await atc.post(`${airportPath()}/departures/request-takeoff`).set("Origin", ORIGIN).send({
+      details: {
+        flightNumber: "TST201", aircraftId: aircraft.id, operatorId: operator.id,
+        route: "domestic", traffic: "cargo", cargoKg: 800,
+      },
+      parking: { standId: stand.id },
+    }).expect(201);
+    const historyPath = `${airportPath()}/movements/${departure.id}/history`;
+
+    now = new Date("2030-01-07T02:01:00.000Z");
+    const { body: history } = await atc.post(`${airportPath()}/movements/${departure.id}/corrections`).set("Origin", ORIGIN)
+      .send({ field: "cargoKg", newValue: 850.5, reason: "Verified cargo manifest" }).expect(200);
+
+    expect(history).toMatchObject({
+      movementId: departure.id, direction: "departure", flightNumber: "TST201", passengers: null, cargoKg: 850.5,
+      events: [
+        { type: "state", state: "takeoff_requested", sequence: 1, actorId: atcMember.userId },
+        {
+          type: "correction", field: "cargoKg", oldValue: 800, newValue: 850.5,
+          reason: "Verified cargo manifest", sequence: 2, actorId: atcMember.userId,
+          occurredAt: "2030-01-07T02:01:00.000Z",
+        },
+      ],
+    });
+    expect((await atc.get(`${airportPath()}/departures`).expect(200)).body.movements[0]).toMatchObject({ cargoKg: 850.5 });
+    expect((await admin.get(historyPath).expect(200)).body).toEqual(history);
+  });
+
+  it("keeps Parking time anchored to the on-stand event after a correction", async () => {
+    const { body: runway } = await configure("runways", { designator: "09/27", status: "open" }).expect(201);
+    const { body: stand } = await configure("stands", { designator: "A03" }).expect(201);
+    await admin.put(`${airportPath()}/operating-hours`).set("Origin", ORIGIN)
+      .send({ windows: [{ weekday: 1, opensAt: "08:00", closesAt: "10:00" }] }).expect(200);
+    const { body: arrival } = await requestLanding().expect(201);
+    now = new Date("2030-01-07T02:01:00.000Z");
+    await atc.post(`${path()}/${arrival.id}/clear-to-land`).set("Origin", ORIGIN).send({ runwayId: runway.id }).expect(200);
+    now = new Date("2030-01-07T02:02:00.000Z");
+    await atc.post(`${path()}/${arrival.id}/record-landing`).set("Origin", ORIGIN).expect(200);
+    now = new Date("2030-01-07T02:05:00.000Z");
+    await atc.post(`${path()}/${arrival.id}/assign-stand`).set("Origin", ORIGIN).send({ standId: stand.id }).expect(200);
+    now = new Date("2030-01-07T02:10:00.000Z");
+    await atc.post(`${airportPath()}/movements/${arrival.id}/corrections`).set("Origin", ORIGIN)
+      .send({ field: "passengers", newValue: 53, reason: "Verified count" }).expect(200);
+
+    now = new Date("2030-01-07T03:05:00.000Z");
+    const { body: departure } = await atc.post(`${airportPath()}/departures/request-takeoff`).set("Origin", ORIGIN).send({
+      details: {
+        flightNumber: "TST102", aircraftId: aircraft.id, operatorId: operator.id,
+        route: "domestic", traffic: "passenger", passengers: 24,
+      },
+      parking: { arrivalId: arrival.id },
+    }).expect(201);
+
+    expect(departure.timeOnStandMinutes).toBe(60);
+  });
+
+  it("lets all Airport roles read history, limits correction to ATC, and hides another Airport", async () => {
+    const { body: arrival } = await requestLanding().expect(201);
+    const historyPath = `${airportPath()}/movements/${arrival.id}/history`;
+    const correctionPath = `${airportPath()}/movements/${arrival.id}/corrections`;
+    const financeEmail = testEmail("movement-history-finance");
+    const managementEmail = testEmail("movement-history-management");
+    await configure("members", { name: "History Finance", email: financeEmail, password: PASSWORD, role: "finance" }).expect(201);
+    await configure("members", { name: "History Management", email: managementEmail, password: PASSWORD, role: "management" }).expect(201);
+    const finance = await signIn(app, financeEmail);
+    const management = await signIn(app, managementEmail);
+    const input = { field: "passengers", newValue: 54, reason: "Verified count" };
+
+    for (const viewer of [admin, atc, finance, management]) await viewer.get(historyPath).expect(200);
+    for (const viewer of [admin, finance, management]) {
+      await viewer.post(correctionPath).set("Origin", ORIGIN).send(input).expect(403);
+    }
+
+    const other = await createAirport(superAdmin);
+    await atc.get(`/airports/${other.id}/movements/${arrival.id}/history`).expect(404);
+    await atc.post(`/airports/${other.id}/movements/${arrival.id}/corrections`).set("Origin", ORIGIN).send(input).expect(404);
   });
 
   it("records a coded holding reason when no runway is free", async () => {
@@ -438,8 +589,10 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     expect((await atc.get(path()).expect(200)).body).toEqual([response.body]);
   });
 
-  it("rejects database UPDATE and DELETE on Movement history and still returns the original entry", async () => {
+  it("rejects database UPDATE and DELETE on Movement history and preserves correction entries", async () => {
     const { body: arrival } = await requestLanding().expect(201);
+    const { body: corrected } = await atc.post(`${airportPath()}/movements/${arrival.id}/corrections`).set("Origin", ORIGIN)
+      .send({ field: "passengers", newValue: 53, reason: "Verified count" }).expect(200);
     const prisma = app.get(PrismaService);
     await expect(prisma.$executeRaw`
       UPDATE movement_entries SET occurred_at = '2030-01-07T00:00:00' WHERE airport_id = ${airport.id} AND movement_id = ${arrival.id}
@@ -447,7 +600,16 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     await expect(prisma.$executeRaw`
       DELETE FROM movement_entries WHERE airport_id = ${airport.id} AND movement_id = ${arrival.id}
     `).rejects.toThrow(/Movement history is append-only/);
-    expect((await atc.get(path()).expect(200)).body).toEqual([arrival]);
+    const correctionSequence = corrected.events.at(-1).sequence;
+    await expect(prisma.$executeRaw`
+      UPDATE movement_entries SET correction_new_value = '54'::jsonb
+      WHERE airport_id = ${airport.id} AND movement_id = ${arrival.id} AND sequence = ${correctionSequence}
+    `).rejects.toThrow(/Movement history is append-only/);
+    await expect(prisma.$executeRaw`
+      DELETE FROM movement_entries WHERE airport_id = ${airport.id} AND movement_id = ${arrival.id} AND sequence = ${correctionSequence}
+    `).rejects.toThrow(/Movement history is append-only/);
+    expect((await atc.get(path()).expect(200)).body[0]).toMatchObject({ passengers: 53, latestEntry: arrival.latestEntry });
+    expect((await admin.get(`${airportPath()}/movements/${arrival.id}/history`).expect(200)).body).toEqual(corrected);
   });
 
   it("allows only ATC to record steps within the active Airport", async () => {

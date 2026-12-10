@@ -6,13 +6,13 @@ import type { Prisma } from "../generated/prisma/client";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
 import { TenantDatabase, type TenantTransaction } from "../tenancy";
 import { LiveBoardSocket } from "./live-board-socket";
-import { entryDetails, locationDetails, movementDetails, movementHistory } from "./movement-details";
+import { correctedMovementMeasures, entryDetails, locationDetails, movementDetails, movementHistory } from "./movement-details";
 import { lockAirport } from "./movement-locks";
 import { requireAvailableRunway, runwayOptions } from "./runway-availability";
 import { occupiedStands } from "./stand-occupancy";
 
 const parkedEntries = {
-  where: { state: "on_stand" },
+  where: { state: "on_stand", correctionField: null },
   select: { occurredAt: true, stand: locationDetails },
   orderBy: { sequence: "desc" },
   take: 1,
@@ -36,16 +36,19 @@ function minutesBetween(start: Date, end: Date): number {
 
 function toDeparture(movement: DepartureDetails, entries: EntryDetails[], parkedAt: Date | null, now: Date): Departure {
   const first = entries[0];
-  const latest = entries.at(-1);
+  const latest = [...entries].reverse().find((entry) => !entry.correctionField);
   if (!first || !latest || !isDepartureState(latest.state)) throw new Error("Invalid Departure Movement state");
   const firstWait = entries.find((entry) => entry.state === "waiting_at_stand");
   const clearance = entries.find((entry) => entry.state === "cleared_for_takeoff");
   const leftStandAt = latest.state === "departed" ? latest.occurredAt : now;
   return {
-    ...movement, requestedAt: first.occurredAt.toISOString(),
+    ...movement, ...correctedMovementMeasures(movement, entries), requestedAt: first.occurredAt.toISOString(),
     waitingMinutes: firstWait ? minutesBetween(firstWait.occurredAt, clearance?.occurredAt ?? now) : 0,
     timeOnStandMinutes: parkedAt ? minutesBetween(parkedAt, leftStandAt) : null,
-    latestEntry: { ...latest, state: latest.state, occurredAt: latest.occurredAt.toISOString() },
+    latestEntry: {
+      state: latest.state, sequence: latest.sequence, actorId: latest.actorId, occurredAt: latest.occurredAt.toISOString(),
+      runway: latest.runway, stand: latest.stand, delayReason: latest.delayReason,
+    },
   };
 }
 
