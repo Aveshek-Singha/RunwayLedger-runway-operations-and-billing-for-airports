@@ -352,9 +352,18 @@ enum MovementRoute {
 
 enum MovementState {
   landing_requested
+  holding
   cleared_to_land
   landed
   on_stand
+}
+
+enum DelayReason {
+  runway_occupied
+  runway_closed
+  runway_maintenance
+  outside_operating_hours
+  no_runway_configured
 }
 
 model Movement {
@@ -367,6 +376,8 @@ model Movement {
   route        MovementRoute
   passengers   Int?
   cargoKg      Float?            @map("cargo_kg")
+  priority     Boolean           @default(false)
+  emergency    Boolean           @default(false)
 
   airport  Organization    @relation(fields: [airportId], references: [id], onDelete: Restrict)
   aircraft Aircraft        @relation(fields: [airportId, aircraftId], references: [airportId, id], onDelete: Restrict)
@@ -379,14 +390,15 @@ model Movement {
 }
 
 model MovementEntry {
-  airportId  String        @map("airport_id")
-  movementId String        @map("movement_id")
-  sequence   Int
-  state      MovementState
-  occurredAt DateTime      @map("occurred_at")
-  actorId    String        @map("actor_id")
-  runwayId   String?       @map("runway_id")
-  standId    String?       @map("stand_id")
+  airportId   String        @map("airport_id")
+  movementId  String        @map("movement_id")
+  sequence    Int
+  state       MovementState
+  occurredAt  DateTime      @map("occurred_at")
+  actorId     String        @map("actor_id")
+  runwayId    String?       @map("runway_id")
+  standId     String?       @map("stand_id")
+  delayReason DelayReason?  @map("delay_reason")
 
   movement Movement @relation(fields: [airportId, movementId], references: [airportId, id], onDelete: Restrict)
   runway   Runway?  @relation(fields: [airportId, runwayId], references: [airportId, id], onDelete: Restrict)

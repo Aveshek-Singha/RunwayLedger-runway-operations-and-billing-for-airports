@@ -6,6 +6,8 @@ const landingRequest = {
   aircraftId: z.uuid(),
   operatorId: z.uuid(),
   route: routeSchema,
+  priority: z.boolean().optional(),
+  emergency: z.boolean().optional(),
 };
 
 export const requestLandingSchema = z.discriminatedUnion("traffic", [
@@ -16,12 +18,28 @@ export type RequestLandingInput = z.infer<typeof requestLandingSchema>;
 
 export const ARRIVAL_STATE_LABELS = {
   landing_requested: "Landing requested",
+  holding: "Holding",
   cleared_to_land: "Cleared to land",
   landed: "Landed",
   on_stand: "On stand",
 } as const;
 
 export type ArrivalState = keyof typeof ARRIVAL_STATE_LABELS;
+
+export const DELAY_REASON_LABELS = {
+  runway_occupied: "Runway occupied",
+  runway_closed: "Runway closed",
+  runway_maintenance: "Runway under maintenance",
+  outside_operating_hours: "Outside Airport operating hours",
+  no_runway_configured: "No runway configured",
+} as const;
+
+export const holdArrivalSchema = z.strictObject({
+  delayReason: z.enum([
+    "runway_occupied", "runway_closed", "runway_maintenance", "outside_operating_hours", "no_runway_configured",
+  ]),
+});
+export type HoldArrivalInput = z.infer<typeof holdArrivalSchema>;
 export type MovementLocation = { id: string; designator: string };
 export type ArrivalEntry = {
   state: ArrivalState;
@@ -30,6 +48,7 @@ export type ArrivalEntry = {
   occurredAt: string;
   runway: MovementLocation | null;
   stand: MovementLocation | null;
+  delayReason: HoldArrivalInput["delayReason"] | null;
 };
 
 export type Arrival = {
@@ -38,6 +57,10 @@ export type Arrival = {
   route: z.infer<typeof routeSchema>;
   passengers: number | null;
   cargoKg: number | null;
+  holdingMinutes: number;
+  requestedAt: string;
+  priority: boolean;
+  emergency: boolean;
   aircraft: { id: string; registration: string };
   operator: { id: string; name: string };
   latestEntry: ArrivalEntry;
