@@ -1,9 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import {
   type AddAirportAdminInput,
+  type AddAirportMemberInput,
   AIRPORT_ADMIN_ROLE,
   type Airport,
   type AirportMember,
+  type AirportRole,
   type CreateAirportInput,
   isAirportRole,
   SUPER_ADMIN_ROLE,
@@ -53,18 +55,7 @@ export class AirportsService {
     const airport = await this.prisma.organization.findUnique({ where: { id: airportId }, select: { id: true } });
     if (!airport) throw new NotFoundException("Airport not found");
 
-    let user = await this.prisma.user.findUnique({ where: { email: input.email } });
-    if (user?.role === SUPER_ADMIN_ROLE) {
-      throw new ConflictException("A Super Admin cannot also hold an Airport role");
-    }
-    if (!user) {
-      if (!input.password) throw new BadRequestException("A new user needs a password");
-      const created = await this.auth.api.createUser({
-        body: { name: input.name, email: input.email, password: input.password, role: "user" },
-      });
-      user = await this.prisma.user.findUniqueOrThrow({ where: { id: created.user.id } });
-    }
-
+    const user = await this.findOrCreateAirportUser(input);
     const existing = await this.prisma.member.findUnique({
       where: { organizationId_userId: { organizationId: airportId, userId: user.id } },
     });
@@ -92,5 +83,63 @@ export class AirportsService {
       });
       return members.flatMap((m) => (isAirportRole(m.role) ? [toAirportMember(m.user, m.role)] : []));
     });
+  }
+
+  async addMember(airport: ActiveAirport, input: AddAirportMemberInput): Promise<AirportMember> {
+    const user = await this.findOrCreateAirportUser(input);
+    const result = await this.airportDatabase.run(airport.id, (tx) =>
+      tx.member.createMany({
+        data: { organizationId: airport.id, userId: user.id, role: input.role },
+        skipDuplicates: true,
+      }),
+    );
+    if (result.count === 0) throw new ConflictException("This user is already a member of the Airport");
+    return toAirportMember(user, input.role);
+  }
+
+  async changeMemberRole(airport: ActiveAirport, userId: string, role: AirportRole): Promise<AirportMember> {
+    try {
+      const member = await this.airportDatabase.run(airport.id, (tx) =>
+        tx.member.update({
+          where: { organizationId_userId: { organizationId: airport.id, userId } },
+          data: { role },
+          select: { user: { select: { id: true, name: true, email: true } } },
+        }),
+      );
+      return toAirportMember(member.user, role);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+        throw new NotFoundException("Airport member not found");
+      }
+      throw error;
+    }
+  }
+
+  async removeMember(airport: ActiveAirport, userId: string): Promise<void> {
+    const result = await this.airportDatabase.run(airport.id, (tx) =>
+      tx.member.deleteMany({ where: { organizationId: airport.id, userId } }),
+    );
+    if (result.count === 0) throw new NotFoundException("Airport member not found");
+  }
+
+  /** User accounts are global. Each caller assigns the Airport membership separately. */
+  private async findOrCreateAirportUser(input: AddAirportAdminInput) {
+    const user = await this.prisma.user.findUnique({ where: { email: input.email } });
+    if (user?.role === SUPER_ADMIN_ROLE) {
+      throw new ConflictException("A Super Admin cannot also hold an Airport role");
+    }
+    if (user) return user;
+    if (!input.password) throw new BadRequestException("A new user needs a password");
+    try {
+      const created = await this.auth.api.createUser({
+        body: { name: input.name, email: input.email, password: input.password, role: "user" },
+      });
+      return created.user;
+    } catch (error) {
+      // A concurrent request may have created the account after our lookup.
+      const existing = await this.prisma.user.findUnique({ where: { email: input.email }, select: { id: true } });
+      if (existing) throw new ConflictException("A user with this email now exists. Retry to add them to the Airport");
+      throw error;
+    }
   }
 }

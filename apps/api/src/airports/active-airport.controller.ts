@@ -1,6 +1,16 @@
-import { Controller, Get } from "@nestjs/common";
-import type { Airport, AirportMember } from "@runwayledger/contracts";
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from "@nestjs/common";
+import {
+  type AddAirportMemberInput,
+  type Airport,
+  type AirportMember,
+  addAirportMemberSchema,
+  AIRPORT_ADMIN_ROLE,
+  type ChangeAirportMemberRoleInput,
+  changeAirportMemberRoleSchema,
+} from "@runwayledger/contracts";
+import { ZodBody } from "../common/zod-body.pipe";
 import { type ActiveAirport, AirportScoped, CurrentAirport } from "../tenancy";
+import { RequireAirportRoles } from "./airport-role.guard";
 import { AirportsService } from "./airports.service";
 
 /**
@@ -20,5 +30,31 @@ export class ActiveAirportController {
   @Get("members")
   members(@CurrentAirport() airport: ActiveAirport): Promise<AirportMember[]> {
     return this.airports.members(airport);
+  }
+
+  @RequireAirportRoles(AIRPORT_ADMIN_ROLE)
+  @Post("members")
+  addMember(
+    @CurrentAirport() airport: ActiveAirport,
+    @Body(new ZodBody(addAirportMemberSchema)) input: AddAirportMemberInput,
+  ): Promise<AirportMember> {
+    return this.airports.addMember(airport, input);
+  }
+
+  @RequireAirportRoles(AIRPORT_ADMIN_ROLE)
+  @Patch("members/:userId")
+  changeMemberRole(
+    @CurrentAirport() airport: ActiveAirport,
+    @Param("userId") userId: string,
+    @Body(new ZodBody(changeAirportMemberRoleSchema)) input: ChangeAirportMemberRoleInput,
+  ): Promise<AirportMember> {
+    return this.airports.changeMemberRole(airport, userId, input.role);
+  }
+
+  @RequireAirportRoles(AIRPORT_ADMIN_ROLE)
+  @Delete("members/:userId")
+  @HttpCode(204)
+  removeMember(@CurrentAirport() airport: ActiveAirport, @Param("userId") userId: string): Promise<void> {
+    return this.airports.removeMember(airport, userId);
   }
 }

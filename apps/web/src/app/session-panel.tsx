@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { SUPER_ADMIN_ROLE } from "@runwayledger/contracts";
+import { AIRPORT_ADMIN_ROLE, SUPER_ADMIN_ROLE } from "@runwayledger/contracts";
 import { authClient } from "@/lib/auth-client";
 import { AirportSwitcher } from "./airport-switcher";
 
@@ -39,8 +39,23 @@ export function SessionPanel() {
           <Link href="/admin/airports">Manage Airports</Link>
         </p>
       ) : (
-        <AirportSwitcher />
+        <AirportSession />
       )}
     </section>
+  );
+}
+
+function AirportSession() {
+  const { data: activeRole } = authClient.useActiveMemberRole();
+
+  return (
+    <>
+      <AirportSwitcher />
+      {activeRole?.role === AIRPORT_ADMIN_ROLE && (
+        <p>
+          <Link href="/admin/users">Manage Airport users</Link>
+        </p>
+      )}
+    </>
   );
 }
