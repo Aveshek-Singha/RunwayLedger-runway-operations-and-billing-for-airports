@@ -1,0 +1,307 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 1/3) · posture: committed · system: packages/ui/src/styles/index.css and design.md · v2.0.0 */
+
+/* Preview tooling: set apart by a dashed rule, so it never reads as part of the screen. */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  margin-block-end: var(--space-lg);
+  padding-block-end: var(--space-sm);
+  border-block-end: var(--rule-bar) dashed var(--color-rule);
+  font-size: var(--text-sm);
+}
+
+.stripText {
+  max-inline-size: 70ch;
+  color: var(--color-muted);
+}
+
+.stripSource {
+  color: var(--color-ink);
+}
+
+.stripButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.stripButtons [aria-pressed="true"] {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xl);
+  min-inline-size: 0;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-md);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 0;
+  padding-block-start: var(--space-lg);
+  border-block-start: var(--rule-bar) solid var(--color-ink);
+}
+
+/* The page header already closes on a rule; the first section under it does not draw a second. */
+.screen > :nth-child(2).section,
+.screen > :nth-child(2) > .splitMain > .section:first-child,
+.screen > :nth-child(2) > .splitAside > .section:first-child,
+.screen [role="tabpanel"] > .section:first-child,
+.screen [role="tabpanel"] > .stack > .section:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+}
+
+.sectionText {
+  display: grid;
+  gap: var(--space-2xs);
+  max-inline-size: 70ch;
+}
+
+.sectionTitle {
+  font-size: var(--text-lg);
+  font-weight: 800;
+}
+
+.sectionDescription {
+  color: var(--color-ink-2);
+}
+
+.sectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.split {
+  display: grid;
+  gap: var(--space-xl);
+  align-items: start;
+}
+
+.splitMain,
+.splitAside {
+  display: grid;
+  gap: var(--space-xl);
+  min-inline-size: 0;
+}
+
+@media (min-width: 64rem) {
+  .split {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-md) var(--space-lg);
+}
+
+.fact {
+  display: grid;
+  gap: var(--space-3xs);
+  min-inline-size: 0;
+  padding-block-start: var(--space-xs);
+  border-block-start: var(--rule-hair) solid var(--color-rule);
+}
+
+.term {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.value {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+.formTitle {
+  font-size: var(--text-md);
+  font-weight: 800;
+}
+
+.formDescription {
+  max-inline-size: 70ch;
+  color: var(--color-ink-2);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-sm) var(--space-md);
+  align-items: start;
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.note {
+  color: var(--color-ink-2);
+}
+
+.noteAlert {
+  padding-inline-start: var(--space-xs);
+  border-inline-start: var(--rule-bar) solid var(--color-error);
+  color: var(--color-error);
+}
+
+/* The printed document: an A4 sheet in miniature, ink on white paper. */
+.sheetFrame {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.sheet {
+  display: grid;
+  gap: var(--space-lg);
+  max-inline-size: 48rem;
+  padding: clamp(var(--space-md), 5vw, var(--space-xl));
+  border: var(--rule-bar) solid var(--color-ink);
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+}
+
+.sheetCaption {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+/* Small shared pieces the screens reuse. */
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+/* Two short lines in one cell: a figure over its reason. */
+.cellStack {
+  display: grid;
+  gap: var(--space-3xs);
+  min-inline-size: 12ch;
+}
+
+/* Links set one after another on a line, wrapping whole. */
+.linkList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.muted {
+  color: var(--color-muted);
+}
+
+.strong {
+  font-weight: 800;
+}
+
+/* The figure people come for sits on the ink plate, its total in amber, as on the Movement board. */
+.totals {
+  display: grid;
+  justify-self: end;
+  gap: var(--space-2xs);
+  min-inline-size: min(100%, 22rem);
+  margin: 0;
+  padding: var(--space-md);
+}
+
+.totals dd {
+  margin: 0;
+}
+
+.totalRow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.totalRow:last-child {
+  padding-block-start: var(--space-xs);
+  border-block-start: var(--rule-bar) solid currentColor;
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+/* Amber is for figures on ink only: the plate, never the printed sheet. */
+.plate .totalRow:last-child dd {
+  color: var(--color-accent-2);
+}
+
+/* A queue row's two actions stack to the height of its two-line cells, so every row keeps one height. */
+.actionStack {
+  display: grid;
+  gap: var(--space-2xs);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-xs);
+  padding-inline-start: var(--space-lg);
+}
+
+.bare {
+  display: grid;
+  place-items: start center;
+  min-block-size: 100dvh;
+  padding: var(--space-2xl) var(--space-md);
+}
+
+.bareInner {
+  display: grid;
+  gap: var(--space-lg);
+  inline-size: min(100%, 30rem);
+}
+
+.wordmark {
+  font-size: var(--text-lg);
+  font-weight: 800;
+}
+
+/* A link that names a row reads as one line; the table scrolls sideways instead. */
+.cellLink {
+  white-space: nowrap;
+}
