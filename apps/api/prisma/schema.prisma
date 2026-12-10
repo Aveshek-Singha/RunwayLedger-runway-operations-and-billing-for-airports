@@ -112,8 +112,11 @@ model Organization {
   /// 1500 = 15%.
   vatRateBasisPoints Int      @map("vat_rate_basis_points")
 
-  members     Member[]
-  invitations Invitation[]
+  members        Member[]
+  invitations    Invitation[]
+  runways        Runway[]
+  auditEntries   AuditEntry[]
+  operatingHours AirportOperatingHours?
 
   @@map("airports")
 }
@@ -149,4 +152,72 @@ model Invitation {
 
   @@index([organizationId])
   @@map("airport_invitations")
+}
+
+enum RunwayStatus {
+  open
+  closed
+  maintenance
+}
+
+model Runway {
+  id         String    @id @default(uuid())
+  airportId  String    @map("airport_id")
+  designator String
+  retiredAt  DateTime? @map("retired_at")
+
+  airport       Organization         @relation(fields: [airportId], references: [id], onDelete: Restrict)
+  statusChanges RunwayStatusChange[]
+
+  @@unique([airportId, designator])
+  @@unique([airportId, id])
+  @@map("runways")
+}
+
+model RunwayStatusChange {
+  airportId String       @map("airport_id")
+  runwayId  String       @map("runway_id")
+  revision  Int
+  status    RunwayStatus
+  changedAt DateTime     @map("changed_at")
+
+  runway Runway @relation(fields: [airportId, runwayId], references: [airportId, id], onDelete: Restrict)
+
+  @@id([airportId, runwayId, revision])
+  @@index([airportId, runwayId, changedAt])
+  @@map("runway_status_changes")
+}
+
+model AirportOperatingHours {
+  airportId String    @id @map("airport_id")
+  windows   Json
+  retiredAt DateTime? @map("retired_at")
+
+  airport Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
+
+  @@map("airport_operating_hours")
+}
+
+enum AuditAction {
+  create
+  change
+  retire
+}
+
+model AuditEntry {
+  id           String      @id @default(uuid())
+  airportId    String      @map("airport_id")
+  actorId      String      @map("actor_id")
+  actorName    String      @map("actor_name")
+  action       AuditAction
+  resourceType String      @map("resource_type")
+  resourceId   String      @map("resource_id")
+  before       Json?
+  after        Json
+  occurredAt   DateTime    @map("occurred_at")
+
+  airport Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
+
+  @@index([airportId, occurredAt, id])
+  @@map("audit_entries")
 }
