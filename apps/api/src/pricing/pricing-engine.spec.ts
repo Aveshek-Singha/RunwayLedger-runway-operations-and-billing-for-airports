@@ -25,6 +25,12 @@ const bdt = {
   vatRateBps: 0,
 } satisfies Omit<PricingInput, "rules">;
 
+const landing = {
+  chargeType: "Landing",
+  basis: "per1000KgMtow",
+  conditions: { direction: "arrival" },
+} as const;
+
 describe("priceMovement", () => {
   it.each<{
     rule: TariffRule & { rateMinor: number };
@@ -44,7 +50,7 @@ describe("priceMovement", () => {
     },
     // 1.25 × 350 = 437.5 paisa.
     {
-      rule: { chargeType: "Landing", basis: "per1000KgMtow", rateMinor: 350 },
+      rule: { ...landing, rateMinor: 350 },
       quantity: 1.25,
       amount: 438,
     },
@@ -127,6 +133,42 @@ describe("priceMovement", () => {
   );
 
   it.each([
+    { conditions: { direction: "departure" }, amount: 120 },
+    { conditions: { route: "international" }, amount: 120 },
+    { conditions: { traffic: "cargo" }, amount: 120 },
+    { conditions: { emergency: true }, amount: 120 },
+  ] satisfies {
+    conditions: NonNullable<TariffRule["conditions"]>;
+    amount: number;
+  }[])(
+    "charges an international cargo departure matching $conditions",
+    ({ conditions, amount }) => {
+      const result = priceMovement({
+        ...bdt,
+        movement: {
+          ...arrival,
+          direction: "departure",
+          route: "international",
+          traffic: "cargo",
+          emergency: true,
+        },
+        rules: [
+          { ...landing, rateMinor: 350 },
+          {
+            chargeType: "Departure",
+            basis: "flat",
+            rateMinor: 120,
+            conditions,
+          },
+        ],
+      });
+      expect(result.lines.map((line) => [line.type, line.amountMinor])).toEqual(
+        [["Departure", amount]],
+      );
+    },
+  );
+
+  it.each([
     { mtowKg: 999, lines: [[0.999, 1000, 999]], subtotal: 999 },
     { mtowKg: 1000, lines: [[1, 1000, 1000]], subtotal: 1000 },
     // 1 kg into the second slab adds half a paisa, rounded to one.
@@ -164,8 +206,7 @@ describe("priceMovement", () => {
         movement: { ...arrival, mtowKg },
         rules: [
           {
-            chargeType: "Landing",
-            basis: "per1000KgMtow",
+            ...landing,
             slabs: [
               { upTo: 1, rateMinor: 1000 },
               { upTo: 2, rateMinor: 500 },
@@ -188,6 +229,65 @@ describe("priceMovement", () => {
       expect(result.subtotalMinor).toBe(subtotal);
     },
   );
+
+  it.each([
+    {
+      name: "half a holding minute",
+      facts: { holdingMinutes: 0.5 },
+      rule: {
+        chargeType: "Holding",
+        basis: "perMinute",
+        time: "holding",
+        rateMinor: 7,
+      },
+      amount: 4,
+    },
+    {
+      name: "fractional MTOW",
+      facts: { mtowKg: 1250.5 },
+      rule: { ...landing, rateMinor: 1000 },
+      amount: 1251,
+    },
+    {
+      name: "cargo at a half-paisa decimal boundary",
+      facts: { cargoKg: 1.005 },
+      rule: { chargeType: "Cargo", basis: "perCargoKg", rateMinor: 100 },
+      amount: 101,
+    },
+  ] satisfies {
+    name: string;
+    facts: Partial<typeof arrival>;
+    rule: TariffRule;
+    amount: number;
+  }[])(
+    "rounds $name without truncating the quantity",
+    ({ facts, rule, amount }) => {
+      const result = priceMovement({
+        ...bdt,
+        movement: { ...arrival, ...facts },
+        rules: [rule],
+      });
+      expect(result.lines.map((line) => line.amountMinor)).toEqual([amount]);
+    },
+  );
+
+  it("rejects unordered slab limits even when the Movement fits in the first slab", () => {
+    expect(() =>
+      priceMovement({
+        ...bdt,
+        rules: [
+          {
+            ...landing,
+            slabs: [
+              { upTo: 2, rateMinor: 1000 },
+              { upTo: 1, rateMinor: 500 },
+              { upTo: null, rateMinor: 300 },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(/slab limits/);
+  });
 
   it.each([
     {
@@ -333,7 +433,7 @@ describe("priceMovement", () => {
         ...bdt,
         movement: { ...arrival, priority },
         rules: [
-          { chargeType: "Landing", basis: "per1000KgMtow", rateMinor: 350 },
+          { ...landing, rateMinor: 350 },
           {
             chargeType: "Holding",
             basis: "perHour",
@@ -423,7 +523,7 @@ describe("priceMovement", () => {
     {
       name: "BDT rounding before USD conversion",
       billing: { currency: "USD", bdtPerUsd: "125.20" },
-      rules: [{ chargeType: "Landing", basis: "per1000KgMtow", rateMinor: 50 }],
+      rules: [{ ...landing, rateMinor: 50 }],
       vatRateBps: 0,
       base: [63],
       amounts: [1],
@@ -472,7 +572,7 @@ describe("priceMovement", () => {
     },
   );
 
-  it.each(["0", "-125.20", "NaN", "125.20 BDT"])(
+  it.each(["0", "-125.20", "NaN", "125.20 BDT", "125.20\n"])(
     "rejects the invalid Exchange rate %s",
     (bdtPerUsd) => {
       expect(() =>

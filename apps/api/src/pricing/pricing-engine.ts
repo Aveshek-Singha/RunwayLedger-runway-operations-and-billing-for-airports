@@ -39,7 +39,10 @@ export type TariffSlab = {
   rateMinor: number;
 };
 
-type SlabSchedule = readonly [...TariffSlab[], TariffSlab & { upTo: null }];
+type SlabSchedule = readonly [
+  ...(TariffSlab & { upTo: number })[],
+  TariffSlab & { upTo: null },
+];
 
 type RuleDetails = { chargeType: string; conditions?: TariffConditions };
 
@@ -62,11 +65,13 @@ export type PricingInput = {
   movement: MovementBillingFacts;
   airportTimeZone: string;
   rules: readonly TariffRule[];
+  /** 1,500 basis points is 15 percent. */
   vatRateBps: number;
 } & ({ currency: "BDT" } | { currency: "USD"; bdtPerUsd: string });
 
 export type ChargeLine = {
   type: string;
+  /** Units of the basis, or the rounded BDT subtotal in paisa for a percentage. */
   quantity: number;
   baseAmountMinor: number;
   amountMinor: number;
@@ -78,6 +83,7 @@ export type ChargeLine = {
     }
 );
 
+// Quantities stay exact through multiplication and rounding, even for partial hours.
 type Quantity = { numerator: bigint; denominator: bigint };
 
 function decimalQuantity(value: string): Quantity {
@@ -141,17 +147,24 @@ function unitQuantity(
       return { numerator: BigInt(movement.passengers), denominator: 1n };
     case "perCargoKg":
       return decimalQuantity(String(movement.cargoKg));
-    case "per1000KgMtow":
-      return { numerator: BigInt(movement.mtowKg), denominator: 1000n };
+    case "per1000KgMtow": {
+      const kg = decimalQuantity(String(movement.mtowKg));
+      return { numerator: kg.numerator, denominator: kg.denominator * 1000n };
+    }
     case "perHour":
     case "perMinute": {
-      const holdingMs =
-        movement.direction === "arrival"
-          ? BigInt(movement.holdingMinutes) * 60_000n
-          : 0n;
+      const minutes =
+        rule.time === "parking"
+          ? { numerator: parking.elapsedMs, denominator: 60_000n }
+          : decimalQuantity(
+              String(
+                movement.direction === "arrival" ? movement.holdingMinutes : 0,
+              ),
+            );
       return {
-        numerator: rule.time === "parking" ? parking.elapsedMs : holdingMs,
-        denominator: rule.basis === "perHour" ? 3_600_000n : 60_000n,
+        numerator: minutes.numerator,
+        denominator:
+          minutes.denominator * (rule.basis === "perHour" ? 60n : 1n),
       };
     }
     case "perParkingNight":
@@ -196,29 +209,44 @@ function safeMinorUnits(amount: bigint): number {
   return value;
 }
 
+function lessThan(left: Quantity, right: Quantity): boolean {
+  return (
+    left.numerator * right.denominator < right.numerator * left.denominator
+  );
+}
+
 function ratedQuantities(rule: UnitRule, quantity: Quantity) {
   if (rule.slabs === undefined)
     return [{ quantity, rateMinor: rule.rateMinor }];
 
   const rated: { quantity: Quantity; rateMinor: number }[] = [];
   let lower: Quantity = { numerator: 0n, denominator: 1n };
-  for (const slab of rule.slabs) {
+  for (const [index, slab] of rule.slabs.entries()) {
     const upper =
-      slab.upTo === null ? quantity : decimalQuantity(String(slab.upTo));
-    const reachedQuantity =
-      upper.numerator * quantity.denominator >=
-      quantity.numerator * upper.denominator;
-    const end = reachedQuantity ? quantity : upper;
-    const numerator =
-      end.numerator * lower.denominator - lower.numerator * end.denominator;
-    if (numerator <= 0n)
-      throw new RangeError("Tariff slab limits must increase");
-    rated.push({
-      quantity: { numerator, denominator: end.denominator * lower.denominator },
-      rateMinor: slab.rateMinor,
-    });
-    if (reachedQuantity) break;
-    lower = upper;
+      slab.upTo === null ? undefined : decimalQuantity(String(slab.upTo));
+    const isLast = index === rule.slabs.length - 1;
+    if (
+      (upper === undefined) !== isLast ||
+      (upper !== undefined && !lessThan(lower, upper))
+    ) {
+      throw new RangeError(
+        "Tariff slab limits must increase and end with an open slab",
+      );
+    }
+    if (lessThan(lower, quantity)) {
+      const end =
+        upper !== undefined && lessThan(upper, quantity) ? upper : quantity;
+      rated.push({
+        quantity: {
+          numerator:
+            end.numerator * lower.denominator -
+            lower.numerator * end.denominator,
+          denominator: end.denominator * lower.denominator,
+        },
+        rateMinor: slab.rateMinor,
+      });
+    }
+    if (upper !== undefined) lower = upper;
   }
   return rated;
 }
@@ -230,6 +258,10 @@ export function priceMovement(input: PricingInput) {
     rate === undefined
       ? amount
       : roundHalfUp(amount * rate.denominator, rate.numerator);
+  const lineAmounts = (amount: bigint) => ({
+    baseAmountMinor: safeMinorUnits(amount),
+    amountMinor: safeMinorUnits(toBillingCurrency(amount)),
+  });
   const parking = parkingFacts(input.movement, input.airportTimeZone);
   const facts = { ...input.movement, overnight: parking.nights > 0 };
   const matchingRules = input.rules.filter((rule) =>
@@ -239,7 +271,6 @@ export function priceMovement(input: PricingInput) {
     ),
   );
 
-  let unitSubtotal = 0n;
   const lines = matchingRules.flatMap<ChargeLine>((rule) => {
     if (rule.basis === "percentage") return [];
     const quantity = unitQuantity(rule, input.movement, parking);
@@ -249,18 +280,21 @@ export function priceMovement(input: PricingInput) {
         quantity.numerator * BigInt(rateMinor),
         quantity.denominator,
       );
-      unitSubtotal += amount;
       return {
         type: rule.chargeType,
         basis: rule.basis,
         quantity: Number(quantity.numerator) / Number(quantity.denominator),
         rate: { minorUnitsBdt: rateMinor },
-        baseAmountMinor: safeMinorUnits(amount),
-        amountMinor: safeMinorUnits(toBillingCurrency(amount)),
+        ...lineAmounts(amount),
       };
     });
   });
 
+  // Each adjustment uses the original rounded BDT charges, so adjustments do not compound.
+  const unitSubtotal = lines.reduce(
+    (sum, line) => sum + BigInt(line.baseAmountMinor),
+    0n,
+  );
   let baseSubtotal = unitSubtotal;
   for (const rule of matchingRules) {
     if (rule.basis !== "percentage" || unitSubtotal === 0n) continue;
@@ -273,8 +307,7 @@ export function priceMovement(input: PricingInput) {
       basis: rule.basis,
       quantity: safeMinorUnits(unitSubtotal),
       rate: { basisPoints: rule.rateBps, effect: rule.effect },
-      baseAmountMinor: safeMinorUnits(amount),
-      amountMinor: safeMinorUnits(toBillingCurrency(amount)),
+      ...lineAmounts(amount),
     });
   }
 
