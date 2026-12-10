@@ -23,7 +23,8 @@ RUN pnpm install --frozen-lockfile
 COPY --from=pruner /repo/out/full/ .
 # turbo prune keeps workspace packages only; root config files the build reads must be copied in.
 COPY tsconfig.base.json ./
-RUN pnpm --filter @runwayledger/api build
+# "...": build the API's workspace dependencies (e.g. @runwayledger/contracts) first.
+RUN pnpm --filter "@runwayledger/api..." build
 
 # Production dependencies only.
 FROM base AS prod-deps
@@ -36,6 +37,7 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --from=prod-deps --chown=node:node /repo/ ./
 COPY --from=builder --chown=node:node /repo/apps/api/dist ./apps/api/dist
+COPY --from=builder --chown=node:node /repo/packages/contracts/dist ./packages/contracts/dist
 USER node
 WORKDIR /app/apps/api
 EXPOSE 4000

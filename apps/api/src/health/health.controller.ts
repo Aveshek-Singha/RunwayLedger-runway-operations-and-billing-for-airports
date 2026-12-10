@@ -1,6 +1,9 @@
 import { Controller, Get, ServiceUnavailableException } from "@nestjs/common";
+import { AllowAnonymous } from "../auth";
 import { PrismaService } from "../prisma/prisma.service";
 
+/** Public: Render's health check and the web app's "Waking up the demo…" check call it signed out. */
+@AllowAnonymous()
 @Controller("health")
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}

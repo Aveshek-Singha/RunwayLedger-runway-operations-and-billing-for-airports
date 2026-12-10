@@ -3,5 +3,9 @@
   "compilerOptions": {
     "sourceMap": true
   },
-  "exclude": ["src/**/*.spec.ts", "src/test-setup.ts"]
+  "exclude": [
+    "src/**/*.spec.ts",
+    "src/test-setup.ts",
+    "src/test/**"
+  ]
 }

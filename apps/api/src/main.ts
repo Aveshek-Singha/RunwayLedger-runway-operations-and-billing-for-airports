@@ -7,7 +7,9 @@ import { loadDotenvForLocalDev } from "./config/load-dotenv";
 async function bootstrap(): Promise<void> {
   loadDotenvForLocalDev();
   const env = loadEnv();
-  const app = await NestFactory.create(AppModule);
+  // Better Auth reads raw request bodies; the Better Auth integration re-adds JSON parsing for every
+  // other route.
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
   app.enableCors({ origin: env.WEB_ORIGIN, credentials: true });
   app.enableShutdownHooks();
   await app.listen(env.PORT, "0.0.0.0");

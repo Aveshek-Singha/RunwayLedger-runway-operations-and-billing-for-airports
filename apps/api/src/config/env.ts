@@ -6,6 +6,12 @@ const envSchema = z.object({
   DATABASE_URL: z.url(),
   DIRECT_DATABASE_URL: z.url(),
   WEB_ORIGIN: z.url(),
+  /** Signs Better Auth session cookies. At least 32 random characters; generate with `openssl rand -base64 32`. */
+  BETTER_AUTH_SECRET: z.string().min(32),
+  /** The API's public URL, e.g. https://api.<domain>. Optional locally, where the request's host is used. */
+  BETTER_AUTH_URL: z.url().optional(),
+  /** Parent domain the web app and API share (ADR-0003), e.g. .example.com. Unset locally. */
+  AUTH_COOKIE_DOMAIN: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
