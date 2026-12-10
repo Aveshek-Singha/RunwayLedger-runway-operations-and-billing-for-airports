@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AIRPORT_ADMIN_ROLE, SUPER_ADMIN_ROLE } from "@runwayledger/contracts";
+import { AIRPORT_ADMIN_ROLE, isAirportRole, SUPER_ADMIN_ROLE } from "@runwayledger/contracts";
 import { authClient } from "@/lib/auth-client";
 import { AirportSwitcher } from "./airport-switcher";
 
@@ -50,6 +50,7 @@ export function SessionPanel() {
 
 function AirportSession() {
   const { data: activeRole } = authClient.useActiveMemberRole();
+  const role = activeRole?.role ?? "";
 
   return (
     <>
@@ -59,7 +60,10 @@ function AirportSession() {
           <Link href="/configuration">Runways and operating hours</Link>
         </p>
       )}
-      {activeRole?.role === AIRPORT_ADMIN_ROLE && (
+      {isAirportRole(role) && role !== "atc" && (
+        <p><Link href="/exchange-rates">Exchange rates</Link></p>
+      )}
+      {role === AIRPORT_ADMIN_ROLE && (
         <>
           <p><Link href="/airport-registry">Stands, Operators and aircraft</Link></p>
           <p><Link href="/tariffs">Tariff versions</Link></p>
