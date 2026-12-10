@@ -1,3 +1,4 @@
 export * from "./airports";
 export * from "./aircraft-types";
+export * from "./airport-registry";
 export * from "./runway-configuration";
