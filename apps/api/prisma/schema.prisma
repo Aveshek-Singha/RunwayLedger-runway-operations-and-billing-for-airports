@@ -120,6 +120,7 @@ model Organization {
   stands         Stand[]
   operators      Operator[]
   aircraft       Aircraft[]
+  tariffVersions TariffVersion[]
 
   @@map("airports")
 }
@@ -295,4 +296,20 @@ model Aircraft {
   @@index([airportId, operatorId, retiredAt])
   @@index([aircraftTypeId])
   @@map("aircraft")
+}
+
+model TariffVersion {
+  id             String    @id @default(uuid())
+  airportId      String    @map("airport_id")
+  effectiveFrom  DateTime  @db.Date @map("effective_from")
+  approvedById   String    @map("approved_by_id")
+  approvedByName String    @map("approved_by_name")
+  rules          Json
+  usedAt         DateTime? @map("used_at")
+
+  airport Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
+
+  @@unique([airportId, effectiveFrom])
+  @@unique([airportId, id])
+  @@map("tariff_versions")
 }

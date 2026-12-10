@@ -62,6 +62,7 @@ function AirportSession() {
       {activeRole?.role === AIRPORT_ADMIN_ROLE && (
         <>
           <p><Link href="/airport-registry">Stands, Operators and aircraft</Link></p>
+          <p><Link href="/tariffs">Tariff versions</Link></p>
           <p><Link href="/admin/users">Manage Airport users</Link></p>
         </>
       )}
