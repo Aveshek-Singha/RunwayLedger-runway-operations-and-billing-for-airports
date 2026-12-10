@@ -11,16 +11,23 @@ import {
   assignStandSchema,
   clearToLandSchema,
   DELAY_REASON_LABELS,
+  type Departure,
+  type DepartureOperations,
+  type ParkedArrival,
+  DEPARTURE_STATE_LABELS,
   holdArrivalSchema,
   type LiveBoard,
   type LiveBoardEvents,
   LIVE_BOARD_ROLES,
   MOVEMENTS_CHANGED,
   requestLandingSchema,
+  requestTakeoffSchema,
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
 import { apiUrl } from "@/lib/api-status";
 import { authClient } from "@/lib/auth-client";
+import { ClearanceControls, type MovementControls, type RecordStep } from "./clearance-controls";
+import { DepartureRow } from "./departure-row";
 import styles from "./arrivals.module.css";
 
 export default function ArrivalsPage() {
@@ -48,12 +55,11 @@ export default function ArrivalsPage() {
   );
 }
 
-type RecordStep = (action: string, body?: object) => Promise<boolean>;
 type BoardData = {
   live: LiveBoard;
   timezone: string;
   receivedAt: number;
-  operations?: { arrivals: Arrival[]; options: ArrivalOptions };
+  operations?: { arrivals: Arrival[]; options: ArrivalOptions; departures: DepartureOperations };
 };
 
 async function read<T>(path: string): Promise<T> {
@@ -69,10 +75,11 @@ async function readBoard(path: string, canRecord: boolean): Promise<BoardData> {
     return { live, timezone: airport.timezone, receivedAt: Date.now() };
   }
 
-  const [live, arrivals, options] = await Promise.all([
+  const [live, arrivals, options, departures] = await Promise.all([
     liveBoard, read<Arrival[]>(`${path}/arrivals`), read<ArrivalOptions>(`${path}/arrivals/options`),
+    read<DepartureOperations>(`${path}/departures`),
   ]);
-  return { live, timezone: options.timezone, receivedAt: Date.now(), operations: { arrivals, options } };
+  return { live, timezone: options.timezone, receivedAt: Date.now(), operations: { arrivals, options, departures } };
 }
 
 function Board({ airportId, airportName, canRecord }: { airportId: string; airportName: string; canRecord: boolean }) {
@@ -123,30 +130,34 @@ function Board({ airportId, airportName, canRecord }: { airportId: string; airpo
     };
   }, [refresh]);
 
-  const hasHolding = board?.live.landing.some(({ latestEntry }) => latestEntry.state === "holding") ?? false;
+  const hasWaiting = board?.live.landing.some(({ latestEntry }) => latestEntry.state === "holding")
+    || board?.live.takeoff.some(({ latestEntry }) => latestEntry.state === "waiting_at_stand");
   useEffect(() => {
-    if (!hasHolding) return;
+    if (!hasWaiting) return;
     const interval = window.setInterval(() => setNow(Date.now()), 5000);
     return () => window.clearInterval(interval);
-  }, [hasHolding]);
+  }, [hasWaiting]);
 
   function reload() {
     if (socketRef.current && !socketRef.current.active) socketRef.current.connect();
     void refresh();
   }
 
-  const record: RecordStep = async (action, body) => {
+  const record = (direction: "arrivals" | "departures"): RecordStep => async (action, body) => {
     setBusy(true);
     setActionError(undefined);
     setNotice(undefined);
     try {
-      const response = await api<Arrival>(`${path}/arrivals/${action}`, { method: "POST", body });
+      const response = await api<Arrival | Departure>(`${path}/${direction}/${action}`, { method: "POST", body });
       if (!response.ok) {
         setActionError(response.message);
         return false;
       }
-      const { flightNumber, latestEntry } = response.data;
-      setNotice(`${flightNumber} · ${ARRIVAL_STATE_LABELS[latestEntry.state]}`);
+      const movement = response.data;
+      const label = "arrivalId" in movement
+        ? DEPARTURE_STATE_LABELS[movement.latestEntry.state]
+        : ARRIVAL_STATE_LABELS[movement.latestEntry.state];
+      setNotice(`${movement.flightNumber} · ${label}`);
       await refresh();
       return true;
     } catch {
@@ -171,7 +182,13 @@ function Board({ airportId, airportName, canRecord }: { airportId: string; airpo
   const inProgress = operations?.arrivals.filter((arrival) => (
     arrival.latestEntry.state === "cleared_to_land" || arrival.latestEntry.state === "landed"
   ) && !waitingIds.has(arrival.id)) ?? [];
-  const controls = operations && { options: operations.options, disabled: busy, record };
+  const controls = operations && { options: operations.options, disabled: busy, record: record("arrivals") };
+  const departureControls = operations && {
+    options: operations.options, disabled: busy, record: record("departures"),
+  };
+  const clearedDepartures = operations?.departures.movements.filter(
+    ({ latestEntry }) => latestEntry.state === "cleared_for_takeoff",
+  ) ?? [];
   const elapsedMinutes = Math.max(0, now - receivedAt) / 60_000;
   return (
     <>
@@ -185,7 +202,7 @@ function Board({ airportId, airportName, canRecord }: { airportId: string; airpo
       {operations && (
         <section className={styles.section}>
           <h2>Request landing</h2>
-          <LandingRequestForm options={operations.options} disabled={busy} record={record} />
+          <MovementRequestForm options={operations.options} disabled={busy} record={record("arrivals")} />
         </section>
       )}
       <section className={styles.section}>
@@ -200,19 +217,39 @@ function Board({ airportId, airportName, canRecord }: { airportId: string; airpo
           </ol>
         )}
       </section>
+      {operations && (
+        <section className={styles.section}>
+          <h2>Request take-off</h2>
+          <MovementRequestForm
+            options={operations.options}
+            parkedArrivals={operations.departures.parkedArrivals}
+            disabled={busy}
+            record={record("departures")}
+          />
+        </section>
+      )}
       <section className={styles.section}>
         <h2>Take-off clearance queue</h2>
         {live.takeoff.length === 0 ? <p>No aircraft awaiting take-off clearance.</p> : (
           <ol className={styles.arrivals}>
             {live.takeoff.map((movement) => (
-              <li key={movement.id} className={styles.card}>
-                <strong>{movement.flightNumber}</strong> · {movement.aircraft.registration} · {movement.operator.name}
-                {movement.emergency ? " · Emergency" : movement.priority ? " · Priority" : ""}
+              <li key={movement.id}>
+                <DepartureRow movement={movement} timezone={timezone} controls={departureControls} elapsedMinutes={elapsedMinutes} />
               </li>
             ))}
           </ol>
         )}
       </section>
+      {clearedDepartures.length > 0 && (
+        <section className={styles.section}>
+          <h2>After take-off clearance</h2>
+          <ul className={styles.arrivals}>
+            {clearedDepartures.map((movement) => (
+              <li key={movement.id}><DepartureRow movement={movement} timezone={timezone} controls={departureControls} /></li>
+            ))}
+          </ul>
+        </section>
+      )}
       {operations && inProgress.length > 0 && (
         <section className={styles.section}>
           <h2>After landing clearance</h2>
@@ -227,37 +264,47 @@ function Board({ airportId, airportName, canRecord }: { airportId: string; airpo
   );
 }
 
-function LandingRequestForm({ options, disabled, record }: {
-  options: ArrivalOptions; disabled: boolean; record: RecordStep;
+function MovementRequestForm({ options, parkedArrivals, disabled, record }: {
+  options: ArrivalOptions; parkedArrivals?: ParkedArrival[]; disabled: boolean; record: RecordStep;
 }) {
+  const takeoff = parkedArrivals !== undefined;
+  const [arrivalId, setArrivalId] = useState("");
+  const parked = parkedArrivals?.find((arrival) => arrival.id === arrivalId);
+  const requestLabel = takeoff ? "Request take-off" : "Request landing";
   const [aircraftId, setAircraftId] = useState("");
   const [traffic, setTraffic] = useState("passenger");
   const [error, setError] = useState<string>();
-  const aircraft = options.aircraft.find((item) => item.id === aircraftId);
+  const aircraft = parked ? { ...parked.aircraft, operator: parked.operator } : options.aircraft.find((item) => item.id === aircraftId);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
     const measure = String(data.get("measure") ?? "");
-    const input = requestLandingSchema.safeParse({
+    const details = {
       flightNumber: data.get("flight-number"),
-      aircraftId,
+      aircraftId: aircraft?.id,
       operatorId: aircraft?.operator.id,
       route: data.get("route"),
       traffic,
       priority: data.has("priority"),
       emergency: data.has("emergency"),
       [traffic === "passenger" ? "passengers" : "cargoKg"]: measure ? Number(measure) : undefined,
-    });
+    };
+    const input = takeoff
+      ? requestTakeoffSchema.safeParse({
+          details, parking: arrivalId ? { arrivalId } : { standId: data.get("stand") },
+        })
+      : requestLandingSchema.safeParse(details);
     if (!input.success) {
       setError(issueMessages(input.error.issues));
       return;
     }
     setError(undefined);
-    if (await record("request-landing", input.data)) {
+    if (await record(takeoff ? "request-takeoff" : "request-landing", input.data)) {
       form.reset();
       setAircraftId("");
+      setArrivalId("");
       setTraffic("passenger");
     }
   }
@@ -267,10 +314,30 @@ function LandingRequestForm({ options, disabled, record }: {
   return (
     <form onSubmit={submit}>
       <fieldset className={styles.fields} disabled={disabled}>
-        <legend>Landing request details</legend>
+        <legend>{takeoff ? "Take-off request details" : "Landing request details"}</legend>
+        {takeoff && (
+          <label>Parked Arrival
+            <select value={arrivalId} onChange={(event) => setArrivalId(event.target.value)}>
+              <option value="">No recorded Arrival</option>
+              {parkedArrivals.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.flightNumber} · {item.aircraft.registration} · Stand {item.stand.designator}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {takeoff && !arrivalId && (
+          <label>Stand
+            <select name="stand" defaultValue="" required>
+              <option value="">Choose a free stand</option>
+              {options.stands.map((stand) => <option key={stand.id} value={stand.id}>{stand.designator}</option>)}
+            </select>
+          </label>
+        )}
         <label>Flight number <input name="flight-number" maxLength={24} required /></label>
         <label>Aircraft
-          <select value={aircraftId} onChange={(event) => setAircraftId(event.target.value)} required>
+          <select value={parked?.aircraft.id ?? aircraftId} onChange={(event) => setAircraftId(event.target.value)} disabled={Boolean(parked)} required>
             <option value="">Choose aircraft</option>
             {options.aircraft.map((item) => (
               <option key={item.id} value={item.id}>{item.registration} · {item.operator.name}</option>
@@ -297,7 +364,7 @@ function LandingRequestForm({ options, disabled, record }: {
           <label><input type="checkbox" name="priority" /> Priority</label>
           <label><input type="checkbox" name="emergency" /> Emergency</label>
         </div>
-        <button type="submit">Request landing</button>
+        <button type="submit" disabled={takeoff && (arrivalId ? !parked : !options.stands.length)}>{requestLabel}</button>
       </fieldset>
       {error && <p role="alert">{error}</p>}
     </form>
@@ -307,13 +374,12 @@ function LandingRequestForm({ options, disabled, record }: {
 function ArrivalRow({ arrival, timezone, controls, elapsedMinutes = 0 }: {
   arrival: Arrival;
   timezone: string;
-  controls?: { options: ArrivalOptions; disabled: boolean; record: RecordStep };
+  controls?: MovementControls;
   elapsedMinutes?: number;
 }) {
   const { state, occurredAt, runway, delayReason } = arrival.latestEntry;
   const waiting = state === "landing_requested" || state === "holding";
   const time = waiting ? arrival.requestedAt : occurredAt;
-  const unavailable = !controls?.options.runways.some((item) => item.unavailableReason === null);
   const command = (action: string, body?: object) => controls?.record(`${arrival.id}/${action}`, body);
 
   function hold(event: FormEvent<HTMLFormElement>) {
@@ -357,39 +423,15 @@ function ArrivalRow({ arrival, timezone, controls, elapsedMinutes = 0 }: {
         <p>{DELAY_REASON_LABELS[delayReason]} · {(arrival.holdingMinutes + elapsedMinutes).toFixed(1)} min in holding</p>
       )}
       {controls && waiting && (
-        <>
-          <form onSubmit={clear} className={styles.controls}>
-            <label>Runway
-              <select name="runway" defaultValue="" required disabled={controls.disabled}>
-                <option value="">Choose runway</option>
-                {controls.options.runways.map((item) => (
-                  <option key={item.id} value={item.id} disabled={Boolean(item.unavailableReason)}>
-                    {item.designator}{item.unavailableReason && ` — ${item.unavailableReason}`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" disabled={controls.disabled || unavailable}>Clear to land</button>
-          </form>
-          {unavailable && (
-            <>
-              <p className={styles.availability}>
-                {controls.options.runways.length
-                  ? controls.options.runways.map((item) => `Runway ${item.designator} — ${item.unavailableReason}`).join(" · ")
-                  : "No active runways are configured."}
-              </p>
-              <form onSubmit={hold} className={styles.controls}>
-                <label>Delay reason
-                  <select key={delayReason} name="reason" defaultValue={delayReason ?? ""} disabled={controls.disabled} required>
-                    <option value="">Choose a delay reason</option>
-                    {Object.entries(DELAY_REASON_LABELS).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-                  </select>
-                </label>
-                <button type="submit" disabled={controls.disabled}>{state === "holding" ? "Update holding reason" : "Place in holding"}</button>
-              </form>
-            </>
-          )}
-        </>
+        <ClearanceControls
+          runways={controls.options.runways}
+          disabled={controls.disabled}
+          delayReason={delayReason}
+          clearLabel="Clear to land"
+          waitLabel={state === "holding" ? "Update holding reason" : "Place in holding"}
+          clear={clear}
+          hold={hold}
+        />
       )}
       {controls && state === "cleared_to_land" && (
         <button type="button" disabled={controls.disabled} onClick={() => void command("record-landing")}>Record landing</button>
