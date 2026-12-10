@@ -32,4 +32,17 @@ describe("findTariffVersion", () => {
       findTariffVersion(versions, new Date("2026-12-09T18:00:00Z")),
     ).toBeUndefined();
   });
+
+  it.each([
+    { name: "chronological", versions: [first, second] },
+    { name: "reverse chronological", versions: [second, first] },
+  ])("uses the same version boundaries in $name order", ({ versions }) => {
+    expect(
+      findTariffVersion(versions, new Date("2026-11-30T17:59:59.999Z")),
+    ).toBeUndefined();
+    expect(
+      findTariffVersion(versions, new Date("2026-12-09T17:59:59.999Z")),
+    ).toBe(first);
+    expect(findTariffVersion(versions, second.effectiveFrom)).toBe(second);
+  });
 });

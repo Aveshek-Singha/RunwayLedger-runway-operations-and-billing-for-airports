@@ -108,7 +108,10 @@ function localDay(formatter: Intl.DateTimeFormat, date: Date): number {
   return new Date(0).setUTCFullYear(year, month - 1, day) / 86_400_000;
 }
 
-function parkingFacts(movement: MovementBillingFacts, timeZone: string) {
+function parkingFacts(
+  movement: MovementBillingFacts,
+  formatter: Intl.DateTimeFormat,
+) {
   if (
     movement.direction !== "departure" ||
     movement.parkingStartedAt === undefined
@@ -117,16 +120,9 @@ function parkingFacts(movement: MovementBillingFacts, timeZone: string) {
   }
   const start = movement.parkingStartedAt.getTime();
   const end = movement.happenedAt.getTime();
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {
-    throw new RangeError("Parking must start at or before the departure time");
+  if (start > end) {
+    throw new RangeError("parkingStartedAt must be at or before happenedAt");
   }
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    calendar: "iso8601",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-  });
   return {
     elapsedMs: BigInt(end) - BigInt(start),
     nights: Math.max(
@@ -251,7 +247,105 @@ function ratedQuantities(rule: UnitRule, quantity: Quantity) {
   return rated;
 }
 
+function isValidDate(value: unknown): boolean {
+  return value instanceof Date && Number.isFinite(value.getTime());
+}
+
+function validateMovement(movement: MovementBillingFacts): void {
+  if (!isValidDate(movement.happenedAt)) {
+    throw new RangeError("happenedAt must be a valid date");
+  }
+  if (
+    "parkingStartedAt" in movement &&
+    movement.parkingStartedAt !== undefined &&
+    !isValidDate(movement.parkingStartedAt)
+  ) {
+    throw new RangeError("parkingStartedAt must be a valid date");
+  }
+  if (!Number.isInteger(movement.passengers) || movement.passengers < 0) {
+    throw new RangeError("passengers must be a non-negative integer");
+  }
+  const quantities = {
+    cargoKg: movement.cargoKg,
+    mtowKg: movement.mtowKg,
+    ...(movement.direction === "arrival"
+      ? { holdingMinutes: movement.holdingMinutes }
+      : {}),
+  };
+  for (const [field, value] of Object.entries(quantities)) {
+    if (!Number.isFinite(value) || value < 0) {
+      throw new RangeError(`${field} must be a non-negative finite number`);
+    }
+  }
+}
+
+function validateMinorRate(rateMinor: number, field: string): void {
+  if (!Number.isSafeInteger(rateMinor) || rateMinor < 0) {
+    throw new RangeError(`${field} must be a non-negative safe integer`);
+  }
+}
+
+function validateRules(rules: readonly TariffRule[]): void {
+  for (const [index, rule] of rules.entries()) {
+    const field = `rules[${index}]`;
+    if (rule.basis === "percentage") {
+      if (!Number.isInteger(rule.rateBps) || rule.rateBps < 0) {
+        throw new RangeError(`${field}.rateBps must be a non-negative integer`);
+      }
+      if (rule.effect === "discount" && rule.rateBps > 10_000) {
+        throw new RangeError(
+          `${field}.rateBps must be at most 10,000 for a discount`,
+        );
+      }
+    } else if (rule.slabs === undefined) {
+      validateMinorRate(rule.rateMinor, `${field}.rateMinor`);
+    } else {
+      for (const [slabIndex, slab] of rule.slabs.entries()) {
+        const slabField = `${field}.slabs[${slabIndex}]`;
+        if (
+          slab.upTo !== null &&
+          (!Number.isFinite(slab.upTo) || slab.upTo <= 0)
+        ) {
+          throw new RangeError(
+            `${slabField}.upTo must be a positive finite number`,
+          );
+        }
+        validateMinorRate(slab.rateMinor, `${slabField}.rateMinor`);
+      }
+    }
+  }
+}
+
+function airportDateFormatter(timeZone: string): Intl.DateTimeFormat {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      calendar: "iso8601",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+    });
+  } catch (error) {
+    if (error instanceof RangeError) {
+      throw new RangeError("airportTimeZone must be a valid time zone", {
+        cause: error,
+      });
+    }
+    throw error;
+  }
+}
+
 export function priceMovement(input: PricingInput) {
+  validateMovement(input.movement);
+  validateRules(input.rules);
+  if (
+    !Number.isInteger(input.vatRateBps) ||
+    input.vatRateBps < 0 ||
+    input.vatRateBps > 10_000
+  ) {
+    throw new RangeError("vatRateBps must be an integer from 0 to 10,000");
+  }
+  const formatter = airportDateFormatter(input.airportTimeZone);
   const rate =
     input.currency === "USD" ? exchangeRate(input.bdtPerUsd) : undefined;
   const toBillingCurrency = (amount: bigint) =>
@@ -262,7 +356,7 @@ export function priceMovement(input: PricingInput) {
     baseAmountMinor: safeMinorUnits(amount),
     amountMinor: safeMinorUnits(toBillingCurrency(amount)),
   });
-  const parking = parkingFacts(input.movement, input.airportTimeZone);
+  const parking = parkingFacts(input.movement, formatter);
   const facts = { ...input.movement, overnight: parking.nights > 0 };
   const matchingRules = input.rules.filter((rule) =>
     Object.entries(rule.conditions ?? {}).every(
@@ -315,6 +409,11 @@ export function priceMovement(input: PricingInput) {
     (sum, line) => sum + BigInt(line.amountMinor),
     0n,
   );
+  if (baseSubtotal < 0n || subtotal < 0n) {
+    throw new RangeError(
+      "subtotalMinor must be non-negative after percentage adjustments",
+    );
+  }
   const vat = toBillingCurrency(percentageOf(baseSubtotal, input.vatRateBps));
   return {
     currency: input.currency,
