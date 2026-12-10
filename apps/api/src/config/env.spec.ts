@@ -5,6 +5,7 @@ const valid = {
   DATABASE_URL: "postgresql://u:p@localhost:5432/db",
   DIRECT_DATABASE_URL: "postgresql://u:p@localhost:5432/db",
   WEB_ORIGIN: "http://localhost:3000",
+  BETTER_AUTH_SECRET: "a-test-secret-that-is-at-least-32-characters",
 };
 
 describe("loadEnv", () => {
@@ -16,6 +17,10 @@ describe("loadEnv", () => {
 
   it("coerces PORT from a string", () => {
     expect(loadEnv({ ...valid, PORT: "8080" }).PORT).toBe(8080);
+  });
+
+  it("rejects a Better Auth secret shorter than 32 characters", () => {
+    expect(() => loadEnv({ ...valid, BETTER_AUTH_SECRET: "short" })).toThrow(/BETTER_AUTH_SECRET/);
   });
 
   it("names every missing variable in one error", () => {

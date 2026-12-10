@@ -7,6 +7,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.spec.ts"],
     setupFiles: ["src/test-setup.ts"],
+    globalSetup: ["src/test/global-setup.ts"],
     environment: "node",
   },
 });

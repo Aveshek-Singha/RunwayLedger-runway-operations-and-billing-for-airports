@@ -25,7 +25,9 @@
       ],
       "env": [
         "DATABASE_URL",
-        "DIRECT_DATABASE_URL"
+        "DIRECT_DATABASE_URL",
+        "WEB_ORIGIN",
+        "BETTER_AUTH_SECRET"
       ]
     },
     "dev": {

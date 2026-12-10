@@ -34,6 +34,8 @@ jobs:
     env:
       DATABASE_URL: postgresql://runwayledger:runwayledger@localhost:5432/runwayledger
       DIRECT_DATABASE_URL: postgresql://runwayledger:runwayledger@localhost:5432/runwayledger
+      WEB_ORIGIN: http://localhost:3000
+      BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v7

@@ -48,6 +48,7 @@ services:
       DATABASE_URL: postgresql://runwayledger:runwayledger@postgres:5432/runwayledger
       DIRECT_DATABASE_URL: postgresql://runwayledger:runwayledger@postgres:5432/runwayledger
       WEB_ORIGIN: http://localhost:3000
+      BETTER_AUTH_SECRET: local-compose-only-secret-0123456789abcdef
     ports:
       - "4000:4000"
     depends_on:
