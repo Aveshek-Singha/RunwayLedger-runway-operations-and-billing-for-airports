@@ -31,6 +31,41 @@ export type Runway = {
   retiredAt: string | null;
 };
 
+const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const closingTime = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/;
+
+const operatingWindowSchema = z.object({
+  weekday: z.number().int().min(1).max(7), // ISO weekday: Monday is 1.
+  opensAt: z.string().regex(clockTime, "Opening time must be HH:mm"),
+  closesAt: z.string().regex(closingTime, "Closing time must be HH:mm or 24:00"),
+});
+
+export type OperatingWindow = z.infer<typeof operatingWindowSchema>;
+
+export const setOperatingHoursSchema = z.object({ windows: z.array(operatingWindowSchema) })
+  .transform(({ windows }) => ({
+    windows: [...windows].sort((a, b) => a.weekday - b.weekday || a.opensAt.localeCompare(b.opensAt)),
+  }))
+  .superRefine(({ windows }, context) => {
+    for (const [index, window] of windows.entries()) {
+      const previous = windows[index - 1];
+      if (window.closesAt <= window.opensAt) {
+        context.addIssue({ code: "custom", path: ["windows", index], message: "Split overnight hours at midnight" });
+      }
+      if (previous?.weekday === window.weekday && previous.closesAt > window.opensAt) {
+        context.addIssue({ code: "custom", path: ["windows", index], message: "Operating hours must not overlap" });
+      }
+    }
+  });
+
+export type SetOperatingHoursInput = z.infer<typeof setOperatingHoursSchema>;
+
+export type OperatingHours = {
+  timezone: string;
+  /** Null until configured. An empty schedule means closed all week. */
+  windows: OperatingWindow[] | null;
+};
+
 export type AuditEntry = {
   id: string;
   actorId: string;

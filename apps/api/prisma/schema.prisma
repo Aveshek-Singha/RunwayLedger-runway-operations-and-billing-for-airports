@@ -112,10 +112,11 @@ model Organization {
   /// 1500 = 15%.
   vatRateBasisPoints Int      @map("vat_rate_basis_points")
 
-  members      Member[]
-  invitations  Invitation[]
-  runways      Runway[]
-  auditEntries AuditEntry[]
+  members        Member[]
+  invitations    Invitation[]
+  runways        Runway[]
+  auditEntries   AuditEntry[]
+  operatingHours AirportOperatingHours?
 
   @@map("airports")
 }
@@ -185,6 +186,16 @@ model RunwayStatusChange {
   @@id([airportId, runwayId, revision])
   @@index([airportId, runwayId, changedAt])
   @@map("runway_status_changes")
+}
+
+model AirportOperatingHours {
+  airportId String    @id @map("airport_id")
+  windows   Json
+  retiredAt DateTime? @map("retired_at")
+
+  airport Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
+
+  @@map("airport_operating_hours")
 }
 
 enum AuditAction {
