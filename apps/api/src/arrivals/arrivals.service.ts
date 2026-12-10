@@ -7,34 +7,31 @@ import type { Prisma } from "../generated/prisma/client";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
 import { TenantDatabase, type TenantTransaction } from "../tenancy";
 import { LiveBoardSocket } from "./live-board-socket";
-import { runwayOptions } from "./runway-availability";
+import { entryDetails, locationDetails, movementDetails, movementHistory } from "./movement-details";
+import { lockAirport } from "./movement-locks";
+import { requireAvailableRunway, runwayOptions } from "./runway-availability";
+import { occupiedStands } from "./stand-occupancy";
 
-const movementDetails = {
-  id: true, flightNumber: true, route: true, passengers: true, cargoKg: true, priority: true, emergency: true,
-  aircraft: { select: { id: true, registration: true } },
-  operator: { select: { id: true, name: true } },
-} satisfies Prisma.MovementSelect;
-const locationDetails = { select: { id: true, designator: true } };
-const entryDetails = {
-  sequence: true, state: true, actorId: true, occurredAt: true, runway: locationDetails, stand: locationDetails, delayReason: true,
-} satisfies Prisma.MovementEntrySelect;
 
-const movementHistory = {
-  select: entryDetails, orderBy: { sequence: "asc" },
-} satisfies Prisma.MovementEntryFindManyArgs;
 
 type MovementDetails = Prisma.MovementGetPayload<{ select: typeof movementDetails }>;
 type EntryDetails = Prisma.MovementEntryGetPayload<{ select: typeof entryDetails }>;
+
+function isArrivalState(state: string): state is ArrivalState {
+  return Object.hasOwn(ARRIVAL_STATE_LABELS, state);
+}
 
 function toArrival(movement: MovementDetails, entry: EntryDetails, history: EntryDetails[], now: Date): Arrival {
   const firstHold = history.find((step) => step.state === "holding");
   const cleared = history.find((step) => step.state === "cleared_to_land");
   const elapsed = firstHold ? (cleared?.occurredAt ?? now).getTime() - firstHold.occurredAt.getTime() : 0;
+  const state = entry.state;
+  if (!isArrivalState(state)) throw new Error("Invalid Arrival Movement state");
   return {
     ...movement,
     holdingMinutes: Math.max(elapsed, 0) / 60_000,
     requestedAt: (history[0]?.occurredAt ?? entry.occurredAt).toISOString(),
-    latestEntry: { ...entry, occurredAt: entry.occurredAt.toISOString() },
+    latestEntry: { ...entry, state, occurredAt: entry.occurredAt.toISOString() },
   };
 }
 
@@ -70,8 +67,9 @@ export class ArrivalsService {
         select: { id: true, registration: true, operator: movementDetails.operator },
         orderBy: { registration: "asc" },
       });
+      const occupied = (await occupiedStands(tx, airportId)).flatMap(({ standId }) => standId ? [standId] : []);
       const stands = await tx.stand.findMany({
-        where: { airportId, retiredAt: null }, ...locationDetails, orderBy: { designator: "asc" },
+        where: { airportId, retiredAt: null, id: { notIn: occupied } }, ...locationDetails, orderBy: { designator: "asc" },
       });
       const runways = await runwayOptions(tx, airportId, this.clock.now(), airport.timezone);
       return { timezone: airport.timezone, aircraft, stands, runways };
@@ -80,7 +78,7 @@ export class ArrivalsService {
 
   requestLanding(airportId: string, actorId: string, input: RequestLandingInput): Promise<Arrival> {
     return this.recordChange(airportId, async (tx) => {
-      await this.lockAirport(tx, airportId);
+      await lockAirport(tx, airportId);
       const { aircraftId, operatorId, route, flightNumber } = input;
       const aircraft = await tx.aircraft.findFirst({
         where: { id: aircraftId, airportId, operatorId, retiredAt: null, operator: { retiredAt: null } },
@@ -110,7 +108,7 @@ export class ArrivalsService {
 
   hold(airportId: string, movementId: string, actorId: string, delayReason: HoldArrivalInput["delayReason"]): Promise<Arrival> {
     return this.recordChange(airportId, async (tx) => {
-      const { timezone } = await this.lockAirport(tx, airportId);
+      const { timezone } = await lockAirport(tx, airportId);
       const { movement, previous, entries } = await this.loadForTransition(tx, airportId, movementId, "landing_requested", "holding");
       const occurredAt = this.clock.now();
       const runways = await runwayOptions(tx, airportId, occurredAt, timezone);
@@ -126,19 +124,9 @@ export class ArrivalsService {
 
   clearToLand(airportId: string, movementId: string, actorId: string, runwayId: string): Promise<Arrival> {
     return this.recordChange(airportId, async (tx) => {
-      const { timezone } = await this.lockAirport(tx, airportId);
+      const { timezone } = await lockAirport(tx, airportId);
       const { movement, previous, entries } = await this.loadForTransition(tx, airportId, movementId, "landing_requested", "holding");
-      // Runway configuration takes this lock when changing status or retiring the runway.
-      const [locked] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM runways WHERE airport_id = ${airportId} AND id = ${runwayId} FOR NO KEY UPDATE
-      `;
-      if (!locked) throw new NotFoundException("Active runway not found at this Airport");
-      const occurredAt = this.clock.now();
-      const [runway] = await runwayOptions(tx, airportId, occurredAt, timezone, runwayId);
-      if (!runway) throw new NotFoundException("Active runway not found at this Airport");
-      if (runway.unavailableReason) {
-        throw new ConflictException(`Runway ${runway.designator} is unavailable (${runway.unavailableReason})`);
-      }
+      const occurredAt = await requireAvailableRunway(tx, airportId, this.clock, timezone, runwayId);
       const entry = await this.appendEntry(tx, {
         airportId, movementId, actorId, state: "cleared_to_land", sequence: previous.sequence + 1, occurredAt, runwayId,
       });
@@ -148,7 +136,7 @@ export class ArrivalsService {
 
   recordLanding(airportId: string, movementId: string, actorId: string): Promise<Arrival> {
     return this.recordChange(airportId, async (tx) => {
-      await this.lockAirport(tx, airportId);
+      await lockAirport(tx, airportId);
       const { movement, previous, entries } = await this.loadForTransition(tx, airportId, movementId, "cleared_to_land");
       const entry = await this.appendEntry(tx, {
         airportId, movementId, actorId, state: "landed", sequence: previous.sequence + 1,
@@ -160,10 +148,12 @@ export class ArrivalsService {
 
   assignStand(airportId: string, movementId: string, actorId: string, standId: string): Promise<Arrival> {
     return this.recordChange(airportId, async (tx) => {
-      await this.lockAirport(tx, airportId);
+      await lockAirport(tx, airportId);
       const { movement, previous, entries } = await this.loadForTransition(tx, airportId, movementId, "landed");
       const stand = await tx.stand.findFirst({ where: { id: standId, airportId, retiredAt: null }, select: { id: true } });
       if (!stand) throw new NotFoundException("Active stand not found at this Airport");
+      const occupied = await occupiedStands(tx, airportId, { standId });
+      if (occupied.length) throw new ConflictException("Stand is occupied by a Movement");
 
       const entry = await this.appendEntry(tx, {
         airportId, movementId, actorId, state: "on_stand", sequence: previous.sequence + 1,
@@ -188,6 +178,7 @@ export class ArrivalsService {
     const { entries, ...movement } = row;
     const previous = entries.at(-1);
     if (!previous) throw new NotFoundException("Arrival Movement has no recorded state");
+    if (!isArrivalState(previous.state)) throw new Error("Invalid Arrival Movement state");
     if (!required.includes(previous.state)) {
       throw new ConflictException(
         `Arrival must be ${required.map((state) => ARRIVAL_STATE_LABELS[state]).join(" or ")} (currently ${ARRIVAL_STATE_LABELS[previous.state]})`,
@@ -198,14 +189,5 @@ export class ArrivalsService {
 
   private appendEntry(tx: TenantTransaction, data: Prisma.MovementEntryUncheckedCreateInput) {
     return tx.movementEntry.create({ data, select: entryDetails });
-  }
-
-  private async lockAirport(tx: TenantTransaction, airportId: string) {
-    // Registry and operating-hours changes also lock the Airport.
-    const [airport] = await tx.$queryRaw<{ timezone: string }[]>`
-      SELECT timezone FROM airports WHERE id = ${airportId} FOR NO KEY UPDATE
-    `;
-    if (!airport) throw new NotFoundException("Airport not found");
-    return airport;
   }
 }

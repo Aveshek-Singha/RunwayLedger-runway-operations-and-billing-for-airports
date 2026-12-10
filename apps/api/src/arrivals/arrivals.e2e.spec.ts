@@ -10,7 +10,7 @@ import {
   addAirportAdmin, type Agent, bootApp, createAirport, ORIGIN, PASSWORD, signIn, signInAsNewSuperAdmin, testEmail,
 } from "../test/http";
 
-describe.skipIf(!process.env.DATABASE_URL)("Arrival Movements", () => {
+describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
   let app: INestApplication;
   let superAdmin: Agent;
   let airport: Airport;
@@ -166,6 +166,133 @@ describe.skipIf(!process.env.DATABASE_URL)("Arrival Movements", () => {
     expect(body.landing.map(({ flightNumber }: { flightNumber: string }) => flightNumber))
       .toEqual(["TST103", "TST105", "TST102", "TST104", "TST101"]);
     expect(body.takeoff).toEqual([]);
+  });
+
+  it("requires an active stand and marks an unpaired take-off request", async () => {
+    const { body: stand } = await configure("stands", { designator: "A12" }).expect(201);
+    const fields = {
+      flightNumber: "TST201", aircraftId: aircraft.id, operatorId: operator.id, route: "domestic",
+      traffic: "passenger", passengers: 18,
+    };
+    const requestTakeoff = (parking: object) =>
+      atc.post(`${airportPath()}/departures/request-takeoff`).set("Origin", ORIGIN).send({ details: fields, parking });
+    await requestTakeoff({}).expect(400);
+    await requestTakeoff({ standId: "11111111-1111-4111-8111-111111111111" }).expect(404);
+    const { body } = await requestTakeoff({ standId: stand.id }).expect(201);
+    expect(body).toMatchObject({
+      flightNumber: "TST201", arrivalId: null, timeOnStandMinutes: null,
+      latestEntry: {
+        state: "takeoff_requested", sequence: 1, occurredAt: now.toISOString(), actorId: atcMember.userId,
+        stand: { id: stand.id, designator: "A12" },
+      },
+    });
+  });
+
+  it("pairs a take-off request with its parked Arrival and derives time on stand", async () => {
+    const { body: stand } = await configure("stands", { designator: "A12" }).expect(201);
+    const { body: runway } = await configure("runways", { designator: "09/27", status: "open" }).expect(201);
+    await admin.put(`${airportPath()}/operating-hours`).set("Origin", ORIGIN)
+      .send({ windows: [{ weekday: 1, opensAt: "08:00", closesAt: "18:00" }] }).expect(200);
+    const { body: arrival } = await requestLanding().expect(201);
+    const arrivalCommand = (action: string) => atc.post(`${path()}/${arrival.id}/${action}`).set("Origin", ORIGIN);
+    const details = {
+      flightNumber: "TST201", aircraftId: aircraft.id, operatorId: operator.id, route: "international",
+      traffic: "passenger", passengers: 18,
+    };
+    const takeoff = (parking: object, fields = details) => atc.post(`${airportPath()}/departures/request-takeoff`)
+      .set("Origin", ORIGIN).send({ details: fields, parking });
+    await takeoff({ arrivalId: arrival.id }).expect(409);
+    await arrivalCommand("clear-to-land").send({ runwayId: runway.id }).expect(200);
+    await arrivalCommand("record-landing").expect(200);
+    now = new Date("2030-01-07T02:15:00Z");
+    await arrivalCommand("assign-stand").send({ standId: stand.id }).expect(200);
+    now = new Date("2030-01-07T03:00:00Z");
+
+    const { body: otherAircraft } = await configure("aircraft", {
+      registration: "TST-OTHER", aircraftTypeId, operatorId: operator.id,
+    }).expect(201);
+    await takeoff({ arrivalId: arrival.id }, { ...details, aircraftId: otherAircraft.id }).expect(409);
+    await takeoff({ standId: stand.id }).expect(409);
+    const { body: departure } = await takeoff({ arrivalId: arrival.id }).expect(201);
+    expect(departure).toMatchObject({ arrivalId: arrival.id, timeOnStandMinutes: 45, latestEntry: { stand: { id: stand.id, designator: "A12" } } });
+    await takeoff({ arrivalId: arrival.id }).expect(409);
+    const departureCommand = (action: string) => atc.post(`${airportPath()}/departures/${departure.id}/${action}`)
+      .set("Origin", ORIGIN);
+    await departureCommand("clear-for-takeoff").send({ runwayId: runway.id }).expect(200);
+    now = new Date("2030-01-07T03:10:00Z");
+    const { body: departed } = await departureCommand("record-departure").expect(200);
+    expect(departed).toMatchObject({ arrivalId: arrival.id, timeOnStandMinutes: 55, latestEntry: { state: "departed" } });
+    expect((await atc.get(`${path()}/options`).expect(200)).body.stands).toEqual([{ id: stand.id, designator: "A12" }]);
+    await takeoff({ arrivalId: arrival.id }).expect(409);
+  });
+
+  it("counts waiting from its first coded entry until take-off clearance", async () => {
+    const { body: stand } = await configure("stands", { designator: "A12" }).expect(201);
+    const { body: runway } = await configure("runways", { designator: "09/27", status: "closed" }).expect(201);
+    await admin.put(`${airportPath()}/operating-hours`).set("Origin", ORIGIN)
+      .send({ windows: [{ weekday: 1, opensAt: "08:00", closesAt: "09:00" }] }).expect(200);
+    const departures = `${airportPath()}/departures`;
+    const { body } = await atc.post(`${departures}/request-takeoff`).set("Origin", ORIGIN).send({
+      details: { flightNumber: "TST201", aircraftId: aircraft.id, operatorId: operator.id,
+        route: "domestic", traffic: "passenger", passengers: 18 },
+      parking: { standId: stand.id },
+    }).expect(201);
+    const command = (action: string) => atc.post(`${departures}/${body.id}/${action}`).set("Origin", ORIGIN);
+    const status = (status: string) => admin.patch(`${airportPath()}/runways/${runway.id}/status`)
+      .set("Origin", ORIGIN).send({ status }).expect(200);
+    await command("wait-at-stand").send({ delayReason: "free text" }).expect(400);
+    now = new Date("2030-01-07T02:05:00Z");
+    await command("wait-at-stand").send({ delayReason: "runway_closed" }).expect(200);
+    await status("maintenance");
+    now = new Date("2030-01-07T02:08:00Z");
+    const { body: waiting } = await command("wait-at-stand").send({ delayReason: "runway_maintenance" }).expect(200);
+    expect(waiting).toMatchObject({ waitingMinutes: 3, latestEntry: {
+      state: "waiting_at_stand", delayReason: "runway_maintenance", sequence: 3, stand: { id: stand.id },
+    }});
+    await status("open");
+    now = new Date("2030-01-07T02:10:30Z");
+    const { body: cleared } = await command("clear-for-takeoff").send({ runwayId: runway.id }).expect(200);
+    expect(cleared).toMatchObject({ waitingMinutes: 5.5, latestEntry: { state: "cleared_for_takeoff", runway: { id: runway.id } } });
+    await command("wait-at-stand").send({ delayReason: "runway_occupied" }).expect(409);
+  });
+
+  it("shares runway reservations and frees the runway and stand when departure is recorded", async () => {
+    const { body: stand } = await configure("stands", { designator: "A12" }).expect(201);
+    const { body: runway } = await configure("runways", { designator: "09/27", status: "open" }).expect(201);
+    const departures = `${airportPath()}/departures`;
+    const takeoff = () => atc.post(`${departures}/request-takeoff`).set("Origin", ORIGIN).send({
+      details: { flightNumber: "TST201", aircraftId: aircraft.id, operatorId: operator.id,
+        route: "domestic", traffic: "passenger", passengers: 18 },
+      parking: { standId: stand.id },
+    });
+    const { body: departure } = await takeoff().expect(201);
+    const cmd = (action: string) => atc.post(`${departures}/${departure.id}/${action}`).set("Origin", ORIGIN);
+    await cmd("record-departure").expect(409);
+    expect((await cmd("clear-for-takeoff").send({ runwayId: runway.id }).expect(409)).body.message)
+      .toContain("operating hours");
+    await admin.put(`${airportPath()}/operating-hours`).set("Origin", ORIGIN)
+      .send({ windows: [{ weekday: 1, opensAt: "08:00", closesAt: "09:00" }] }).expect(200);
+
+    const { body: incoming } = await configure("aircraft", {
+      registration: "TST-INCOMING", aircraftTypeId, operatorId: operator.id,
+    }).expect(201);
+    const { body: first } = await requestLanding({ aircraftId: incoming.id }).expect(201);
+    const arrivalCommand = (id: string, action: string) => atc.post(`${path()}/${id}/${action}`).set("Origin", ORIGIN);
+    const clearArrival = (id: string) => arrivalCommand(id, "clear-to-land").send({ runwayId: runway.id });
+    await clearArrival(first.id).expect(200);
+    expect((await cmd("clear-for-takeoff").send({ runwayId: runway.id }).expect(409)).body.message).toContain("occupied");
+    await arrivalCommand(first.id, "record-landing").expect(200);
+    await cmd("clear-for-takeoff").send({ runwayId: runway.id }).expect(200);
+    const { body: next } = await requestLanding({ aircraftId: incoming.id }).expect(201);
+    expect((await clearArrival(next.id).expect(409)).body.message).toContain("occupied");
+    await arrivalCommand(first.id, "assign-stand").send({ standId: stand.id }).expect(409);
+    const { body: departed } = await cmd("record-departure").expect(200);
+    expect(departed).toMatchObject({ timeOnStandMinutes: null, latestEntry: {
+      state: "departed", runway: { id: runway.id }, stand: { id: stand.id },
+    } });
+    await cmd("record-departure").expect(409);
+    await clearArrival(next.id).expect(200);
+    await arrivalCommand(first.id, "assign-stand").send({ standId: stand.id }).expect(200);
   });
 
   it("clears a requested arrival on an open runway at the start of Airport-local operating hours", async () => {
@@ -400,6 +527,39 @@ describe.skipIf(!process.env.DATABASE_URL)("Arrival Movements", () => {
       await requestLanding().expect(201);
       expect(await Promise.race([disconnected, delay(1500, "timeout")])).toBe("io server disconnect");
       expect(events).toEqual([]);
+    });
+
+    it("streams take-off requests and clearance changes to the live board", async () => {
+      const { body: stand } = await configure("stands", { designator: "A12" }).expect(201);
+      const { body: runway } = await configure("runways", { designator: "09/27", status: "open" }).expect(201);
+      await admin.put(`${airportPath()}/operating-hours`).set("Origin", ORIGIN)
+        .send({ windows: [{ weekday: 1, opensAt: "08:00", closesAt: "09:00" }] }).expect(200);
+      const board = `${airportPath()}/live-board`;
+      const departures = `${airportPath()}/departures`;
+      const socket = client(await sessionCookie(atcEmail));
+      await connect(socket);
+      const changed = () => {
+        const received = new Promise<string>((resolve) => socket.once("movements:changed", () => resolve("received")));
+        return Promise.race([received, delay(2500, "timeout")]);
+      };
+      const requested = changed();
+      const { body: departure } = await atc.post(`${departures}/request-takeoff`).set("Origin", ORIGIN).send({
+        details: { flightNumber: "TST201", aircraftId: aircraft.id, operatorId: operator.id,
+          route: "domestic", traffic: "passenger", passengers: 18, priority: true },
+        parking: { standId: stand.id },
+      }).expect(201);
+      expect((await atc.get(board).expect(200)).body.takeoff).toEqual([departure]);
+      expect(await requested).toBe("received");
+
+      const cleared = changed();
+      await atc.post(`${departures}/${departure.id}/clear-for-takeoff`).set("Origin", ORIGIN)
+        .send({ runwayId: runway.id }).expect(200);
+      expect(await cleared).toBe("received");
+      expect((await atc.get(board).expect(200)).body.takeoff).toEqual([]);
+      expect((await atc.get(departures).expect(200)).body.movements[0].latestEntry.state).toBe("cleared_for_takeoff");
+      await admin.get(departures).expect(403);
+      const other = await createAirport(superAdmin);
+      await atc.get(`/airports/${other.id}/departures`).expect(404);
     });
 
     it("authenticates the live board handshake with the existing session and trusted origin", async () => {
