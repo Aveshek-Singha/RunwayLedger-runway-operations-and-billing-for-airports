@@ -29,14 +29,15 @@ Two agents work on this repo at the same time, each on its own ticket, in its ow
 
    ```
    gh issue edit <n> --add-label agent:claude-code     # or agent:codex
-   gh issue comment <n> --body "Claimed by Claude Code on branch ticket-<n>-<slug>."
+   gh issue comment <n> --body "Claimed on branch feature/<short-name>."
    ```
 
 3. If the ticket already carries the other agent's label, leave it and pick another. Both agents share one GitHub account, so the label is the claim, not the assignee.
 
 ## Branch, build, hand over
 
-- Start from the latest main: `git fetch origin` then `git switch -c ticket-<n>-<slug> origin/main`.
+- Name the branch for what it delivers, readable on its own in production history: `feature/<short-kebab-name>` for new behaviour (`feature/pricing-engine`, `feature/runway-configuration`), `fix/<short-kebab-name>` for a fix. Never put an agent or tool name in a branch name; the issue number goes in the pull request ("Closes #<n>"), not the branch.
+- Start from the latest main: `git fetch origin` then `git switch -c feature/<short-kebab-name> origin/main`.
 - One ticket per branch, one branch per pull request. Don't mix tickets.
 - Before opening the pull request: `git fetch origin`, `git rebase origin/main`, `pnpm install`, then `pnpm typecheck`, `pnpm test` and `pnpm build` must all pass with your database running.
 - Open the pull request with `Closes #<n>` in the body (use the `pr` skill). Never merge it: merging is the person's job.
