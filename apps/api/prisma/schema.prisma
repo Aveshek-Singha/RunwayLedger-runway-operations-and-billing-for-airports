@@ -345,6 +345,11 @@ enum MovementDirection {
   departure
 }
 
+enum MovementCorrectionField {
+  passengers
+  cargoKg    @map("cargo_kg")
+}
+
 enum MovementRoute {
   domestic
   international
@@ -398,15 +403,19 @@ model Movement {
 }
 
 model MovementEntry {
-  airportId   String        @map("airport_id")
-  movementId  String        @map("movement_id")
-  sequence    Int
-  state       MovementState
-  occurredAt  DateTime      @map("occurred_at")
-  actorId     String        @map("actor_id")
-  runwayId    String?       @map("runway_id")
-  standId     String?       @map("stand_id")
-  delayReason DelayReason?  @map("delay_reason")
+  airportId          String                   @map("airport_id")
+  movementId         String                   @map("movement_id")
+  sequence           Int
+  state              MovementState
+  occurredAt         DateTime                 @map("occurred_at")
+  actorId            String                   @map("actor_id")
+  runwayId           String?                  @map("runway_id")
+  standId            String?                  @map("stand_id")
+  delayReason        DelayReason?             @map("delay_reason")
+  correctionField    MovementCorrectionField? @map("correction_field")
+  correctionOldValue Json?                    @map("correction_old_value")
+  correctionNewValue Json?                    @map("correction_new_value")
+  correctionReason   String?                  @map("correction_reason")
 
   movement Movement @relation(fields: [airportId, movementId], references: [airportId, id], onDelete: Restrict)
   runway   Runway?  @relation(fields: [airportId, runwayId], references: [airportId, id], onDelete: Restrict)
