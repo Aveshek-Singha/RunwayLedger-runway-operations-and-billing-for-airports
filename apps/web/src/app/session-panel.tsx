@@ -34,6 +34,9 @@ export function SessionPanel() {
           Sign out
         </button>
       </p>
+      <p>
+        <Link href="/aircraft-types">Aircraft type catalogue</Link>
+      </p>
       {isSuperAdmin ? (
         <p>
           <Link href="/admin/airports">Manage Airports</Link>
