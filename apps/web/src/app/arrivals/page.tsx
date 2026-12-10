@@ -1,16 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { io, type Socket } from "socket.io-client";
 import {
+  type Airport,
   type Arrival,
   type ArrivalOptions,
   ARRIVAL_STATE_LABELS,
   assignStandSchema,
   clearToLandSchema,
+  DELAY_REASON_LABELS,
+  holdArrivalSchema,
+  type LiveBoard,
+  type LiveBoardEvents,
+  LIVE_BOARD_ROLES,
+  MOVEMENTS_CHANGED,
   requestLandingSchema,
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
+import { apiUrl } from "@/lib/api-status";
 import { authClient } from "@/lib/auth-client";
 import styles from "./arrivals.module.css";
 
@@ -22,20 +31,30 @@ export default function ArrivalsPage() {
   return (
     <main className={styles.page}>
       <Link href="/">Home</Link>
-      <h1>Arrivals</h1>
+      <h1>Live clearance board</h1>
       {session.isPending || airport.isPending || role.isPending ? (
         <p>Loading Airport access…</p>
-      ) : session.data && airport.data && role.data?.role === "atc" ? (
-        <Arrivals key={`${airport.data.id}:${session.data.user.id}`} airportId={airport.data.id} airportName={airport.data.name} />
+      ) : session.data && airport.data && LIVE_BOARD_ROLES.some((allowed) => allowed === role.data?.role) ? (
+        <Board
+          key={`${airport.data.id}:${session.data.user.id}:${role.data?.role}`}
+          airportId={airport.data.id}
+          airportName={airport.data.name}
+          canRecord={role.data?.role === "atc"}
+        />
       ) : (
-        <p>Only ATC can record Arrivals at the active Airport.</p>
+        <p>ATC and Management can view the live board for the active Airport.</p>
       )}
     </main>
   );
 }
 
-type Board = { arrivals: Arrival[]; options: ArrivalOptions };
 type RecordStep = (action: string, body?: object) => Promise<boolean>;
+type BoardData = {
+  live: LiveBoard;
+  timezone: string;
+  receivedAt: number;
+  operations?: { arrivals: Arrival[]; options: ArrivalOptions };
+};
 
 async function read<T>(path: string): Promise<T> {
   const response = await api<T>(path);
@@ -43,66 +62,95 @@ async function read<T>(path: string): Promise<T> {
   return response.data;
 }
 
-async function readBoard(path: string): Promise<Board> {
-  const [arrivals, options] = await Promise.all([read<Arrival[]>(path), read<ArrivalOptions>(`${path}/options`)]);
-  return { arrivals, options };
+async function readBoard(path: string, canRecord: boolean): Promise<BoardData> {
+  const liveBoard = read<LiveBoard>(`${path}/live-board`);
+  if (!canRecord) {
+    const [live, airport] = await Promise.all([liveBoard, read<Airport>(path)]);
+    return { live, timezone: airport.timezone, receivedAt: Date.now() };
+  }
+
+  const [live, arrivals, options] = await Promise.all([
+    liveBoard, read<Arrival[]>(`${path}/arrivals`), read<ArrivalOptions>(`${path}/arrivals/options`),
+  ]);
+  return { live, timezone: options.timezone, receivedAt: Date.now(), operations: { arrivals, options } };
 }
 
-function Arrivals({ airportId, airportName }: { airportId: string; airportName: string }) {
-  const path = `/airports/${airportId}/arrivals`;
-  const [board, setBoard] = useState<Board>();
+function Board({ airportId, airportName, canRecord }: { airportId: string; airportName: string; canRecord: boolean }) {
+  const path = `/airports/${airportId}`;
+  const [board, setBoard] = useState<BoardData>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [connection, setConnection] = useState<"Connecting…" | "Live" | "Live updates paused">("Connecting…");
+  const [loadError, setLoadError] = useState<string>();
+  const [actionError, setActionError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [now, setNow] = useState(0);
+  const requestVersion = useRef(0);
+  const socketRef = useRef<Socket<LiveBoardEvents> | null>(null);
+
+  const refresh = useCallback(async () => {
+    const version = ++requestVersion.current;
+    try {
+      const data = await readBoard(path, canRecord);
+      if (version !== requestVersion.current) return;
+      setBoard(data);
+      setLoadError(undefined);
+    } catch (cause) {
+      if (version === requestVersion.current) {
+        setLoadError(cause instanceof Error ? cause.message : "Could not load the live board.");
+      }
+    }
+  }, [path, canRecord]);
 
   useEffect(() => {
-    let cancelled = false;
-    void readBoard(path).then((data) => {
-      if (!cancelled) setBoard(data);
-    }).catch((cause: unknown) => {
-      if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load Arrivals.");
+    const socket: Socket<LiveBoardEvents> = io(apiUrl("/"), { withCredentials: true, autoConnect: false });
+    socketRef.current = socket;
+    const paused = () => setConnection("Live updates paused");
+    socket.on("connect", () => {
+      setConnection("Live");
+      void refresh();
     });
-    return () => { cancelled = true; };
-  }, [path]);
+    socket.on("connect_error", paused);
+    socket.on("disconnect", paused);
+    socket.on(MOVEMENTS_CHANGED, () => void refresh());
+    socket.connect();
+    void refresh();
 
-  async function refresh() {
-    setBusy(true);
-    setError(undefined);
-    try {
-      setBoard(await readBoard(path));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not refresh Arrivals.");
-    } finally {
-      setBusy(false);
-    }
+    return () => {
+      requestVersion.current++;
+      socket.removeAllListeners();
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [refresh]);
+
+  const hasHolding = board?.live.landing.some(({ latestEntry }) => latestEntry.state === "holding") ?? false;
+  useEffect(() => {
+    if (!hasHolding) return;
+    const interval = window.setInterval(() => setNow(Date.now()), 5000);
+    return () => window.clearInterval(interval);
+  }, [hasHolding]);
+
+  function reload() {
+    if (socketRef.current && !socketRef.current.active) socketRef.current.connect();
+    void refresh();
   }
 
   const record: RecordStep = async (action, body) => {
     setBusy(true);
-    setError(undefined);
+    setActionError(undefined);
     setNotice(undefined);
     try {
-      const response = await api<Arrival>(`${path}/${action}`, { method: "POST", body });
+      const response = await api<Arrival>(`${path}/arrivals/${action}`, { method: "POST", body });
       if (!response.ok) {
-        setError(response.message);
+        setActionError(response.message);
         return false;
       }
-      const arrival = response.data;
-      const state = arrival.latestEntry.state;
-      setNotice(`${arrival.flightNumber} · ${ARRIVAL_STATE_LABELS[state]}`);
-      setBoard((current) => {
-        if (!current) return current;
-        const others = current.arrivals.filter((row) => row.id !== arrival.id);
-        return { ...current, arrivals: state === "on_stand" ? others : [arrival, ...others] };
-      });
-      try {
-        setBoard(await readBoard(path));
-      } catch {
-        setError("The step was recorded. Refresh Arrivals for the latest options.");
-      }
+      const { flightNumber, latestEntry } = response.data;
+      setNotice(`${flightNumber} · ${ARRIVAL_STATE_LABELS[latestEntry.state]}`);
+      await refresh();
       return true;
     } catch {
-      setError("Could not confirm the step. Refresh Arrivals before retrying.");
+      setActionError("Could not confirm the step. Refresh the board before retrying.");
       return false;
     } finally {
       setBusy(false);
@@ -110,39 +158,71 @@ function Arrivals({ airportId, airportName }: { airportId: string; airportName: 
   };
 
   if (!board) {
-    return error ? (
+    return loadError ? (
       <>
-        <p role="alert">{error}</p>
-        <button type="button" onClick={refresh} disabled={busy}>Retry</button>
+        <p role="alert">{loadError}</p>
+        <button type="button" onClick={reload}>Retry</button>
       </>
-    ) : <p role="status">Loading Arrivals…</p>;
+    ) : <p role="status">Loading the live board…</p>;
   }
 
-  const { options, arrivals } = board;
+  const { live, operations, timezone, receivedAt } = board;
+  const waitingIds = new Set(live.landing.map((arrival) => arrival.id));
+  const inProgress = operations?.arrivals.filter((arrival) => (
+    arrival.latestEntry.state === "cleared_to_land" || arrival.latestEntry.state === "landed"
+  ) && !waitingIds.has(arrival.id)) ?? [];
+  const controls = operations && { options: operations.options, disabled: busy, record };
+  const elapsedMinutes = Math.max(0, now - receivedAt) / 60_000;
   return (
     <>
       <header className={styles.toolbar}>
-        <p>{airportName} · {options.timezone}</p>
-        <button type="button" disabled={busy} onClick={refresh}>Refresh Arrivals</button>
+        <p>{airportName} · {timezone} · <span role="status">{connection}</span></p>
+        <button type="button" disabled={busy} onClick={reload}>Refresh board</button>
       </header>
+      {notice && <p role="status">{notice}</p>}
+      {actionError && <p role="alert">{actionError}</p>}
+      {loadError && <p role="alert">{loadError}</p>}
+      {operations && (
+        <section className={styles.section}>
+          <h2>Request landing</h2>
+          <LandingRequestForm options={operations.options} disabled={busy} record={record} />
+        </section>
+      )}
       <section className={styles.section}>
-        <h2>Request landing</h2>
-        <LandingRequestForm options={options} disabled={busy} record={record} />
+        <h2>Landing clearance queue</h2>
+        {live.landing.length === 0 ? <p>No aircraft awaiting landing clearance.</p> : (
+          <ol className={styles.arrivals}>
+            {live.landing.map((arrival) => (
+              <li key={arrival.id}>
+                <ArrivalRow arrival={arrival} timezone={timezone} controls={controls} elapsedMinutes={elapsedMinutes} />
+              </li>
+            ))}
+          </ol>
+        )}
       </section>
-
       <section className={styles.section}>
-        <h2>Open Arrivals</h2>
-        {notice && <p role="status">{notice}</p>}
-        {error && <p role="alert">{error}</p>}
-        {arrivals.length === 0 && <p>No open Arrivals.</p>}
-        <ul className={styles.arrivals}>
-          {arrivals.map((arrival) => (
-            <li key={arrival.id}>
-              <ArrivalRow arrival={arrival} options={options} disabled={busy} record={record} />
-            </li>
-          ))}
-        </ul>
+        <h2>Take-off clearance queue</h2>
+        {live.takeoff.length === 0 ? <p>No aircraft awaiting take-off clearance.</p> : (
+          <ol className={styles.arrivals}>
+            {live.takeoff.map((movement) => (
+              <li key={movement.id} className={styles.card}>
+                <strong>{movement.flightNumber}</strong> · {movement.aircraft.registration} · {movement.operator.name}
+                {movement.emergency ? " · Emergency" : movement.priority ? " · Priority" : ""}
+              </li>
+            ))}
+          </ol>
+        )}
       </section>
+      {operations && inProgress.length > 0 && (
+        <section className={styles.section}>
+          <h2>After landing clearance</h2>
+          <ul className={styles.arrivals}>
+            {inProgress.map((arrival) => (
+              <li key={arrival.id}><ArrivalRow arrival={arrival} timezone={timezone} controls={controls} /></li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }
@@ -166,6 +246,8 @@ function LandingRequestForm({ options, disabled, record }: {
       operatorId: aircraft?.operator.id,
       route: data.get("route"),
       traffic,
+      priority: data.has("priority"),
+      emergency: data.has("emergency"),
       [traffic === "passenger" ? "passengers" : "cargoKg"]: measure ? Number(measure) : undefined,
     });
     if (!input.success) {
@@ -211,6 +293,10 @@ function LandingRequestForm({ options, disabled, record }: {
           {traffic === "passenger" ? "Passengers" : "Cargo (kg)"}
           <input key={traffic} name="measure" type="number" min="0" step={traffic === "passenger" ? "1" : "any"} required />
         </label>
+        <div className={styles.flags}>
+          <label><input type="checkbox" name="priority" /> Priority</label>
+          <label><input type="checkbox" name="emergency" /> Emergency</label>
+        </div>
         <button type="submit">Request landing</button>
       </fieldset>
       {error && <p role="alert">{error}</p>}
@@ -218,11 +304,23 @@ function LandingRequestForm({ options, disabled, record }: {
   );
 }
 
-function ArrivalRow({ arrival, options, disabled, record }: {
-  arrival: Arrival; options: ArrivalOptions; disabled: boolean; record: RecordStep;
+function ArrivalRow({ arrival, timezone, controls, elapsedMinutes = 0 }: {
+  arrival: Arrival;
+  timezone: string;
+  controls?: { options: ArrivalOptions; disabled: boolean; record: RecordStep };
+  elapsedMinutes?: number;
 }) {
-  const { state, occurredAt, runway } = arrival.latestEntry;
-  const command = (action: string, body?: object) => record(`${arrival.id}/${action}`, body);
+  const { state, occurredAt, runway, delayReason } = arrival.latestEntry;
+  const waiting = state === "landing_requested" || state === "holding";
+  const time = waiting ? arrival.requestedAt : occurredAt;
+  const unavailable = !controls?.options.runways.some((item) => item.unavailableReason === null);
+  const command = (action: string, body?: object) => controls?.record(`${arrival.id}/${action}`, body);
+
+  function hold(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const input = holdArrivalSchema.safeParse({ delayReason: new FormData(event.currentTarget).get("reason") });
+    if (input.success) void command("hold", input.data);
+  }
 
   function clear(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -240,45 +338,64 @@ function ArrivalRow({ arrival, options, disabled, record }: {
     <article className={styles.card}>
       <header className={styles.toolbar}>
         <h3>{arrival.flightNumber}</h3>
-        <strong>{ARRIVAL_STATE_LABELS[state]}</strong>
+        <strong>
+          {arrival.emergency ? "Emergency · " : arrival.priority ? "Priority · " : ""}{ARRIVAL_STATE_LABELS[state]}
+        </strong>
       </header>
       <p>
         {arrival.aircraft.registration} · {arrival.operator.name} · {arrival.route} ·{" "}
         {arrival.passengers === null ? `${arrival.cargoKg} kg cargo` : `${arrival.passengers} passengers`}
       </p>
       <p>
-        <time dateTime={occurredAt}>{new Intl.DateTimeFormat("en-GB", {
-          dateStyle: "medium", timeStyle: "short", timeZone: options.timezone,
-        }).format(new Date(occurredAt))}</time>
+        {waiting && "Requested "}
+        <time dateTime={time}>{new Intl.DateTimeFormat("en-GB", {
+          dateStyle: "medium", timeStyle: "short", timeZone: timezone,
+        }).format(new Date(time))}</time>
         {runway && ` · Runway ${runway.designator}`}
       </p>
-      {state === "landing_requested" && (
-        <form onSubmit={clear} className={styles.controls}>
-          <label>Runway
-            <select name="runway" defaultValue="" required disabled={disabled}>
-              <option value="">Choose runway</option>
-              {options.runways.map((item) => (
-                <option key={item.id} value={item.id} disabled={Boolean(item.unavailableReason)}>
-                  {item.designator}{item.unavailableReason && ` — ${item.unavailableReason}`}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" disabled={disabled || !options.runways.some((item) => !item.unavailableReason)}>Clear to land</button>
-        </form>
+      {delayReason && (
+        <p>{DELAY_REASON_LABELS[delayReason]} · {(arrival.holdingMinutes + elapsedMinutes).toFixed(1)} min in holding</p>
       )}
-      {state === "cleared_to_land" && (
-        <button type="button" disabled={disabled} onClick={() => void command("record-landing")}>Record landing</button>
+      {controls && waiting && (
+        <>
+          <form onSubmit={clear} className={styles.controls}>
+            <label>Runway
+              <select name="runway" defaultValue="" required disabled={controls.disabled || unavailable}>
+                <option value="">Choose runway</option>
+                {controls.options.runways.map((item) => (
+                  <option key={item.id} value={item.id} disabled={Boolean(item.unavailableReason)}>
+                    {item.designator}{item.unavailableReason && ` — ${item.unavailableReason}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" disabled={controls.disabled || unavailable}>Clear to land</button>
+          </form>
+          {unavailable && (
+            <form onSubmit={hold} className={styles.controls}>
+              <label>Delay reason
+                <select name="reason" defaultValue={delayReason ?? ""} disabled={controls.disabled} required>
+                  <option value="">Choose a delay reason</option>
+                  {Object.entries(DELAY_REASON_LABELS).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                </select>
+              </label>
+              <button type="submit" disabled={controls.disabled}>{state === "holding" ? "Update holding reason" : "Place in holding"}</button>
+            </form>
+          )}
+        </>
       )}
-      {state === "landed" && (
+      {controls && state === "cleared_to_land" && (
+        <button type="button" disabled={controls.disabled} onClick={() => void command("record-landing")}>Record landing</button>
+      )}
+      {controls && state === "landed" && (
         <form onSubmit={assign} className={styles.controls}>
           <label>Stand
-            <select name="stand" defaultValue="" required disabled={disabled}>
+            <select name="stand" defaultValue="" required disabled={controls.disabled}>
               <option value="">Choose stand</option>
-              {options.stands.map((stand) => <option key={stand.id} value={stand.id}>{stand.designator}</option>)}
+              {controls.options.stands.map((stand) => <option key={stand.id} value={stand.id}>{stand.designator}</option>)}
             </select>
           </label>
-          <button type="submit" disabled={disabled || !options.stands.length}>Assign stand</button>
+          <button type="submit" disabled={controls.disabled || !controls.options.stands.length}>Assign stand</button>
         </form>
       )}
     </article>
