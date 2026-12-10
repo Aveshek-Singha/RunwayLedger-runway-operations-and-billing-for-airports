@@ -360,7 +360,7 @@ function ArrivalRow({ arrival, timezone, controls, elapsedMinutes = 0 }: {
         <>
           <form onSubmit={clear} className={styles.controls}>
             <label>Runway
-              <select name="runway" defaultValue="" required disabled={controls.disabled || unavailable}>
+              <select name="runway" defaultValue="" required disabled={controls.disabled}>
                 <option value="">Choose runway</option>
                 {controls.options.runways.map((item) => (
                   <option key={item.id} value={item.id} disabled={Boolean(item.unavailableReason)}>
@@ -372,15 +372,22 @@ function ArrivalRow({ arrival, timezone, controls, elapsedMinutes = 0 }: {
             <button type="submit" disabled={controls.disabled || unavailable}>Clear to land</button>
           </form>
           {unavailable && (
-            <form onSubmit={hold} className={styles.controls}>
-              <label>Delay reason
-                <select name="reason" defaultValue={delayReason ?? ""} disabled={controls.disabled} required>
-                  <option value="">Choose a delay reason</option>
-                  {Object.entries(DELAY_REASON_LABELS).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-                </select>
-              </label>
-              <button type="submit" disabled={controls.disabled}>{state === "holding" ? "Update holding reason" : "Place in holding"}</button>
-            </form>
+            <>
+              <p className={styles.availability}>
+                {controls.options.runways.length
+                  ? controls.options.runways.map((item) => `Runway ${item.designator} — ${item.unavailableReason}`).join(" · ")
+                  : "No active runways are configured."}
+              </p>
+              <form onSubmit={hold} className={styles.controls}>
+                <label>Delay reason
+                  <select key={delayReason} name="reason" defaultValue={delayReason ?? ""} disabled={controls.disabled} required>
+                    <option value="">Choose a delay reason</option>
+                    {Object.entries(DELAY_REASON_LABELS).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                  </select>
+                </label>
+                <button type="submit" disabled={controls.disabled}>{state === "holding" ? "Update holding reason" : "Place in holding"}</button>
+              </form>
+            </>
           )}
         </>
       )}

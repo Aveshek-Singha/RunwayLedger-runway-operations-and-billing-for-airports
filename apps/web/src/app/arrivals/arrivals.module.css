@@ -22,8 +22,8 @@
   justify-content: start;
 }
 
-.controls + .controls {
-  margin-top: 0.75rem;
+.card p.availability {
+  margin: 0.75rem 0 0.45rem;
 }
 
 .fields {
