@@ -55,6 +55,7 @@ function AirportSession() {
   return (
     <>
       <AirportSwitcher />
+      {role === "atc" && <p><Link href="/arrivals">Arrivals</Link></p>}
       {activeRole?.role && (
         <p>
           <Link href="/configuration">Runways and operating hours</Link>

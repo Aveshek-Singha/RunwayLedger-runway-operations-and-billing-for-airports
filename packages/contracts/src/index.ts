@@ -4,3 +4,4 @@ export * from "./airport-registry";
 export * from "./runway-configuration";
 export * from "./tariffs";
 export * from "./exchange-rates";
+export * from "./arrivals";

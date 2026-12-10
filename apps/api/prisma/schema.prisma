@@ -122,6 +122,7 @@ model Organization {
   aircraft       Aircraft[]
   tariffVersions TariffVersion[]
   exchangeRates  ExchangeRate[]
+  movements      Movement[]
 
   @@map("airports")
 }
@@ -173,6 +174,7 @@ model Runway {
 
   airport       Organization         @relation(fields: [airportId], references: [id], onDelete: Restrict)
   statusChanges RunwayStatusChange[]
+  movementEntries MovementEntry[]
 
   @@unique([airportId, designator])
   @@unique([airportId, id])
@@ -247,6 +249,9 @@ model Stand {
 
   airport Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
 
+  movementEntries MovementEntry[]
+
+  @@unique([airportId, id])
   @@unique([airportId, designator])
   @@map("stands")
 }
@@ -274,6 +279,7 @@ model Operator {
 
   airport  Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
   aircraft Aircraft[]
+  movements Movement[]
 
   @@unique([airportId, id])
   @@unique([airportId, icaoCode])
@@ -293,6 +299,9 @@ model Aircraft {
   aircraftType AircraftType @relation(fields: [aircraftTypeId], references: [id], onDelete: Restrict)
   operator     Operator    @relation(fields: [airportId, operatorId], references: [airportId, id], onDelete: Restrict)
 
+  movements Movement[]
+
+  @@unique([airportId, id])
   @@unique([airportId, registration])
   @@index([airportId, operatorId, retiredAt])
   @@index([aircraftTypeId])
@@ -329,4 +338,61 @@ model ExchangeRate {
 
   @@index([airportId, effectiveDate(sort: Desc), sequence(sort: Desc)])
   @@map("exchange_rates")
+}
+
+enum MovementDirection {
+  arrival
+  departure
+}
+
+enum MovementRoute {
+  domestic
+  international
+}
+
+enum MovementState {
+  landing_requested
+  cleared_to_land
+  landed
+  on_stand
+}
+
+model Movement {
+  id           String            @id @default(uuid())
+  airportId    String            @map("airport_id")
+  direction    MovementDirection
+  flightNumber String            @map("flight_number")
+  aircraftId   String            @map("aircraft_id")
+  operatorId   String            @map("operator_id")
+  route        MovementRoute
+  passengers   Int?
+  cargoKg      Float?            @map("cargo_kg")
+
+  airport  Organization    @relation(fields: [airportId], references: [id], onDelete: Restrict)
+  aircraft Aircraft        @relation(fields: [airportId, aircraftId], references: [airportId, id], onDelete: Restrict)
+  operator Operator        @relation(fields: [airportId, operatorId], references: [airportId, id], onDelete: Restrict)
+  entries  MovementEntry[]
+
+  @@unique([airportId, id])
+  @@index([airportId, direction])
+  @@map("movements")
+}
+
+model MovementEntry {
+  airportId  String        @map("airport_id")
+  movementId String        @map("movement_id")
+  sequence   Int
+  state      MovementState
+  occurredAt DateTime      @map("occurred_at")
+  actorId    String        @map("actor_id")
+  runwayId   String?       @map("runway_id")
+  standId    String?       @map("stand_id")
+
+  movement Movement @relation(fields: [airportId, movementId], references: [airportId, id], onDelete: Restrict)
+  runway   Runway?  @relation(fields: [airportId, runwayId], references: [airportId, id], onDelete: Restrict)
+  stand    Stand?   @relation(fields: [airportId, standId], references: [airportId, id], onDelete: Restrict)
+
+  @@id([airportId, movementId, sequence])
+  @@index([airportId, state, runwayId])
+  @@map("movement_entries")
 }
