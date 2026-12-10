@@ -1,0 +1,341 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 1/3) · posture: committed · system: packages/ui/src/styles/index.css and design.md · v2.0.0 */
+.wrap {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+/* A safety net: a table that still cannot fit scrolls inside its own box, never the page. */
+.scroller {
+  overflow-x: auto;
+}
+
+/* The cell that names the row and the one that acts on it stay in view while the middle scrolls. */
+.pinStart {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: var(--z-base);
+  background: var(--surface);
+}
+
+.pinEnd {
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: var(--z-base);
+  background: var(--surface);
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.caption {
+  padding-block-end: var(--space-sm);
+  font-size: var(--text-section);
+  font-weight: 800;
+  text-align: start;
+  caption-side: top;
+}
+
+.th {
+  padding: var(--space-xs) var(--space-sm);
+  border-block-end: var(--rule-bar) solid currentColor;
+  font-weight: 500;
+  color: var(--color-ink-2);
+  text-align: start;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.td,
+.rowHeader {
+  padding: var(--space-xs) var(--space-sm);
+  border-block-end: var(--rule-hair) solid var(--color-rule);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.rowHeader {
+  font-weight: 800;
+}
+
+.numeric {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.emphasis {
+  font-weight: 800;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+}
+
+.actionsHead {
+  text-align: end;
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-block-size: var(--control-h-s);
+  margin: 0 calc(var(--space-xs) * -1);
+  padding: 0 var(--space-xs);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.numeric .sort {
+  justify-content: flex-end;
+}
+
+@media (hover: hover) {
+  .sort:hover {
+    color: var(--color-accent);
+  }
+}
+
+.sort:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 0;
+}
+
+.sort:active {
+  background: var(--color-paper-2);
+}
+
+.arrow {
+  inline-size: 0;
+  block-size: 0;
+  border-inline: 0.3rem solid transparent;
+  border-block-end: 0.4rem solid currentColor;
+  opacity: 0.3;
+}
+
+.arrow[data-direction="ascending"] {
+  opacity: 1;
+}
+
+.arrow[data-direction="descending"] {
+  opacity: 1;
+  transform: rotate(180deg);
+}
+
+.stateCell {
+  padding: var(--space-sm) 0;
+}
+
+.skeletonBar {
+  display: block;
+  block-size: 0.875rem;
+  inline-size: 70%;
+  background: var(--color-paper-2);
+}
+
+.numeric .skeletonBar {
+  margin-inline-start: auto;
+  inline-size: 50%;
+}
+
+.marker {
+  display: inline-block;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline-end: var(--space-xs);
+  background: var(--color-accent);
+  vertical-align: middle;
+  animation: blink-once 0.6s steps(1) 1;
+}
+
+@keyframes blink-once {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* The board: departures signage on the ink band, amber for the figure a row is about. */
+.board {
+  --ring: var(--color-accent-2);
+  --on-surface: var(--color-paper);
+  --surface-hover: var(--color-ink-2);
+  --surface: var(--color-ink);
+  padding: var(--space-md);
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+.board .caption {
+  color: var(--color-paper);
+}
+
+.board .th {
+  color: var(--color-paper);
+  border-block-end-color: var(--color-paper);
+}
+
+.board .td,
+.board .rowHeader {
+  border-block-end-color: var(--color-ink-rule);
+}
+
+.board .rowHeader {
+  font-size: var(--text-md);
+  white-space: nowrap;
+}
+
+.board .emphasis {
+  color: var(--color-accent-2);
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.board .marker {
+  background: var(--color-accent-2);
+}
+
+.board .skeletonBar {
+  background: var(--color-ink-rule);
+}
+
+.board .sort:active {
+  background: var(--color-ink-2);
+}
+
+.board .sort:focus-visible {
+  outline-color: var(--color-accent-2);
+}
+
+/* Under 40rem of table width, each row restacks as a labelled block. */
+@container (max-width: 40rem) {
+  .pinStart,
+  .pinEnd {
+    position: static;
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .td,
+  .rowHeader {
+    display: block;
+  }
+
+  .table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .table thead tr,
+  .th {
+    display: block;
+  }
+
+  .table tr {
+    padding-block: var(--space-sm);
+    border-block-end: var(--rule-hair) solid var(--color-rule);
+  }
+
+  .board .table tr {
+    border-block-end-color: var(--color-ink-rule);
+  }
+
+  .td,
+  .rowHeader {
+    display: grid;
+    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+    gap: var(--space-sm);
+    padding: var(--space-3xs) 0;
+    border: 0;
+    text-align: start;
+  }
+
+  .rowHeader {
+    display: block;
+    padding-block-end: var(--space-xs);
+    font-size: var(--text-md);
+  }
+
+  .td > * {
+    justify-self: start;
+  }
+
+  .td[data-label]::before {
+    content: attr(data-label);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-muted);
+  }
+
+  .board .td[data-label]::before {
+    color: var(--color-paper-2);
+  }
+
+  .numeric {
+    text-align: start;
+  }
+
+  .actionsCell {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block-start: var(--space-xs);
+  }
+
+  .actionsCell::before {
+    display: none;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+
+  .stateCell {
+    padding: var(--space-sm) 0;
+  }
+
+  .stateCell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stateCell::before {
+    display: none;
+  }
+}
+
+/* On the board, an empty or failed load is set on the ink itself, never in a paper box. */
+.board .stateCell > * {
+  --on-surface: var(--color-paper);
+  --surface-hover: var(--color-ink-2);
+  --surface: var(--color-ink);
+  --ring: var(--color-accent-2);
+  padding-inline: 0;
+  border-color: var(--color-error-on-ink);
+  border-width: 0 0 0 var(--rule-bar);
+  background: transparent;
+  color: var(--color-paper);
+}
+
+.board .stateCell > [role="alert"] {
+  padding-inline-start: var(--space-md);
+}
+
+.board .stateCell > [role="alert"] > :first-child {
+  color: var(--color-error-on-ink);
+}
+
+.board .stateCell > * > p {
+  color: var(--color-paper);
+}

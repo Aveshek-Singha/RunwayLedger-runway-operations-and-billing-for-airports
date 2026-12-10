@@ -1,0 +1,25 @@
+{
+  "name": "@runwayledger/ui-preview",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Catalogue of @runwayledger/ui components in every state, on mock data. No API, no sign-in.",
+  "scripts": {
+    "dev": "next dev --port 3003",
+    "build": "next build",
+    "start": "next start --port 3003",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@runwayledger/contracts": "workspace:*",
+    "@runwayledger/ui": "workspace:*",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "6.0.3"
+  }
+}

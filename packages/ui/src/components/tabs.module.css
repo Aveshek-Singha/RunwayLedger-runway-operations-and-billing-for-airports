@@ -1,0 +1,61 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 1/3) · posture: committed · system: packages/ui/src/styles/index.css and design.md · v2.0.0 */
+.list {
+  display: flex;
+  overflow-x: auto;
+  border-block-end: var(--rule-bar) solid var(--color-ink);
+  scrollbar-width: thin;
+}
+
+.tab {
+  position: relative;
+  flex: none;
+  min-block-size: var(--hit);
+  padding: 0 var(--space-md);
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-2);
+  font: 500 var(--text-sm) / 1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) steps(1), color var(--dur-micro) steps(1);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-weight: 800;
+}
+
+@media (hover: hover) {
+  .tab:not([aria-selected="true"]):not(:disabled):hover {
+    background: var(--color-paper-2);
+    color: var(--color-ink);
+  }
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+}
+
+.tab[aria-selected="true"]:focus-visible {
+  outline-color: var(--color-accent-2);
+}
+
+.tab:active {
+  background: var(--color-paper-2);
+}
+
+.tab:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.panel {
+  padding-block-start: var(--space-lg);
+}
+
+.panel:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

@@ -1,0 +1,76 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 1/3, seed runwayledger-app-screens-runway-5ab2·9dd1a28f·2026-12-10·r0)
+ * nav: a top bar holding the Airport switcher and the signed-in user, over a grouped sidebar that folds into a menu under 60rem · signature: the live movement board, a departures-style table on the ink band with amber figures · states: loading, empty, error, full on every data region · wayfind: platform
+ * axes: light/mono/cool · posture: committed · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · weakest: V, an app shell shares its frame with every admin tool; the variety is spent on the board and the signage plates, not the frame */
+/* Hallmark · dismissed 41 · --color-attention-ink and --on-surface are both ink for different roles; neither is ever drawn as text on the other */
+/* Hallmark · finish-review: subagent · 8 findings · 3 resolved (6 one error treatment, 8 heads on one line, 1 phone board) 4 partial (2 figures at text-xl but no Holding row until contracts has the state; 3 date-time fields echo the value, native date filters still follow the browser locale; 4 phone bar down to three rows; 7 board states on the ink, paper wells kept borderless as the quieter rung) 1 answered (5 dialog and toast are shown live from their triggers and covered by tests) · gap: none */
+@import url("@fontsource/chivo-mono/latin-400.css");
+@import url("@fontsource/chivo-mono/latin-500.css");
+@import url("@fontsource/chivo-mono/latin-800.css");
+@import url("./tokens.css");
+@import url("./base.css");
+
+/* App-scope roles the components share. */
+:root {
+  --control-h: 40px;
+  --control-h-s: 32px;
+  --hit: 44px;
+  --shell-bar-h: 56px;
+  --sidebar-w: 15rem;
+  --page-max: 90rem;
+  --color-attention: var(--color-accent-2);
+  --color-attention-ink: var(--color-ink);
+  --color-error-ink: var(--color-paper-3);
+  --color-error-on-ink: oklch(74% 0.15 27);
+  --color-overlay: oklch(16% 0.014 262 / 0.55);
+  /* Surface roles: an ink surface flips these once and every control on it follows. */
+  --ring: var(--color-focus);
+  --on-surface: var(--color-ink);
+  --surface-hover: var(--color-paper-2);
+  --surface: var(--color-paper);
+}
+
+.surface-ink {
+  --ring: var(--color-accent-2);
+  --on-surface: var(--color-paper);
+  --surface-hover: var(--color-ink-2);
+  --surface: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-h: 44px;
+    --control-h-s: 44px;
+    --hit: 48px;
+  }
+}
+
+body {
+  font-variant-numeric: tabular-nums;
+  font-synthesis: none;
+}
+
+h1 {
+  line-height: 1.05;
+}
+
+small {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+a:hover {
+  color: var(--color-accent);
+}
+
+a:active {
+  color: var(--color-ink-2);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
