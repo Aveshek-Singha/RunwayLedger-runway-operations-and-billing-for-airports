@@ -63,6 +63,12 @@ export function isAirportRole(value: string): value is AirportRole {
   return (AIRPORT_ROLES as readonly string[]).includes(value);
 }
 
+export const addAirportMemberSchema = addAirportAdminSchema.extend({ role: z.enum(AIRPORT_ROLES) });
+export type AddAirportMemberInput = z.infer<typeof addAirportMemberSchema>;
+
+export const changeAirportMemberRoleSchema = addAirportMemberSchema.pick({ role: true });
+export type ChangeAirportMemberRoleInput = z.infer<typeof changeAirportMemberRoleSchema>;
+
 /** The one system role (Better Auth admin plugin), never mixed with Airport roles. */
 export const SUPER_ADMIN_ROLE = "super_admin";
 
