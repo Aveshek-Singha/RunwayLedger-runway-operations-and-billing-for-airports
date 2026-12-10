@@ -1,5 +1,24 @@
+import { ConflictException, NotFoundException } from "@nestjs/common";
 import { type ArrivalRunway, setOperatingHoursSchema } from "@runwayledger/contracts";
+import type { ConfigurationClock } from "../runway-configuration/configuration-clock";
 import type { TenantTransaction } from "../tenancy";
+
+export async function requireAvailableRunway(
+  tx: TenantTransaction, airportId: string, clock: ConfigurationClock, timezone: string, runwayId: string,
+): Promise<Date> {
+  // Runway configuration takes this lock when changing status or retiring the runway.
+  const [locked] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM runways WHERE airport_id = ${airportId} AND id = ${runwayId} FOR NO KEY UPDATE
+  `;
+  if (!locked) throw new NotFoundException("Active runway not found at this Airport");
+  const at = clock.now();
+  const [runway] = await runwayOptions(tx, airportId, at, timezone, runwayId);
+  if (!runway) throw new NotFoundException("Active runway not found at this Airport");
+  if (runway.unavailableReason) {
+    throw new ConflictException(`Runway ${runway.designator} is unavailable (${runway.unavailableReason})`);
+  }
+  return at;
+}
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -33,8 +52,12 @@ export async function runwayOptions(
   });
   const occupied = await tx.movementEntry.findMany({
     where: {
-      airportId, state: "cleared_to_land", runwayId: runwayId ?? { not: null },
-      movement: { entries: { none: { state: "landed" } } },
+      airportId,
+      runwayId: runwayId ?? { not: null },
+      OR: [
+        { state: "cleared_to_land", movement: { entries: { none: { state: "landed" } } } },
+        { state: "cleared_for_takeoff", movement: { entries: { none: { state: "departed" } } } },
+      ],
     },
     select: { runwayId: true },
     distinct: ["runwayId"],

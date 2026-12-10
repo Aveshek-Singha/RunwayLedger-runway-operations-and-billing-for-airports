@@ -356,6 +356,10 @@ enum MovementState {
   cleared_to_land
   landed
   on_stand
+  takeoff_requested
+  waiting_at_stand
+  cleared_for_takeoff
+  departed
 }
 
 enum DelayReason {
@@ -378,13 +382,17 @@ model Movement {
   cargoKg      Float?            @map("cargo_kg")
   priority     Boolean           @default(false)
   emergency    Boolean           @default(false)
+  arrivalId    String?           @map("arrival_id")
 
   airport  Organization    @relation(fields: [airportId], references: [id], onDelete: Restrict)
   aircraft Aircraft        @relation(fields: [airportId, aircraftId], references: [airportId, id], onDelete: Restrict)
   operator Operator        @relation(fields: [airportId, operatorId], references: [airportId, id], onDelete: Restrict)
   entries  MovementEntry[]
+  arrival  Movement?       @relation("PairedMovements", fields: [airportId, arrivalId], references: [airportId, id], onDelete: Restrict)
+  pairedDeparture Movement? @relation("PairedMovements")
 
   @@unique([airportId, id])
+  @@unique([airportId, arrivalId])
   @@index([airportId, direction])
   @@map("movements")
 }
