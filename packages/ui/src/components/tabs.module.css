@@ -1,4 +1,9 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 1/3) · posture: committed · system: packages/ui/src/styles/index.css and design.md · v2.0.0 */
+/* A grid or flex parent would otherwise size to the whole tab strip; the strip scrolls instead. */
+.tabs {
+  min-inline-size: 0;
+}
+
 .list {
   display: flex;
   overflow-x: auto;
