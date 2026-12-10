@@ -2,7 +2,7 @@ import "reflect-metadata";
 import { randomInt, randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import type { CreateAirportInput } from "@runwayledger/contracts";
+import type { Airport, AirportMember, CreateAirportInput } from "@runwayledger/contracts";
 import request from "supertest";
 import { expect } from "vitest";
 import { AppModule } from "../app.module";
@@ -69,7 +69,7 @@ export async function signInAsNewSuperAdmin(app: INestApplication): Promise<Agen
 export async function createAirport(superAdmin: Agent, overrides: Partial<CreateAirportInput> = {}) {
   const res = await superAdmin.post("/airports").set("Origin", ORIGIN).send(airportInput(overrides));
   expect(res.status).toBe(201);
-  return res.body as { id: string; name: string; icaoCode: string };
+  return res.body as Airport;
 }
 
 /** Super Admin adds an Airport Admin (a new user, or an existing one by email). */
@@ -79,5 +79,5 @@ export async function addAirportAdmin(superAdmin: Agent, airportId: string, emai
     .set("Origin", ORIGIN)
     .send({ name: `Admin ${email}`, email, password });
   expect(res.status).toBe(201);
-  return res.body as { userId: string; email: string; role: string };
+  return res.body as AirportMember;
 }

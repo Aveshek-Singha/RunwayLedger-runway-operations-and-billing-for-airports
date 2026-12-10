@@ -9,7 +9,7 @@ import {
   createAirportSchema,
   SUPER_ADMIN_ROLE,
 } from "@runwayledger/contracts";
-import { api } from "@/lib/api";
+import { api, issueMessages } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { basisPointsToVatPercent, vatPercentToBasisPoints } from "@/lib/vat";
 
@@ -101,7 +101,7 @@ function CreateAirportForm({ onCreated }: { onCreated: () => Promise<void> }) {
       vatRateBasisPoints,
     });
     if (!parsed.success) {
-      setError(parsed.error.issues.map((issue) => issue.message).join("; "));
+      setError(issueMessages(parsed.error.issues));
       return;
     }
     const result = await api<Airport>("/airports", { method: "POST", body: parsed.data });
@@ -161,7 +161,7 @@ function AddAdminForm({ airportId }: { airportId: string }) {
       password: password === "" ? undefined : password,
     });
     if (!parsed.success) {
-      setMessage(parsed.error.issues.map((issue) => issue.message).join("; "));
+      setMessage(issueMessages(parsed.error.issues));
       return;
     }
     const result = await api<AirportMember>(`/airports/${airportId}/admins`, { method: "POST", body: parsed.data });

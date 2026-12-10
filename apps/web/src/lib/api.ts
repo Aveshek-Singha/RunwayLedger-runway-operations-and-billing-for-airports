@@ -16,6 +16,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   return { ok: false, status: response.status, message: errorMessage(body, response.status) };
 }
 
+/** One line naming each broken rule, from a shared contracts schema's failed parse. */
+export function issueMessages(issues: readonly { message: string }[]): string {
+  return issues.map((issue) => issue.message).join("; ");
+}
+
 /** The API's error bodies name the broken rule; validation errors list each field. */
 export function errorMessage(body: unknown, status: number): string {
   if (body && typeof body === "object") {

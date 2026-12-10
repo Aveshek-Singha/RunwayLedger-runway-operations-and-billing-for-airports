@@ -1,42 +1,29 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import {
   type AddAirportAdminInput,
+  AIRPORT_ADMIN_ROLE,
   type Airport,
   type AirportMember,
   type CreateAirportInput,
+  isAirportRole,
   SUPER_ADMIN_ROLE,
 } from "@runwayledger/contracts";
 import { type Auth, AuthService } from "../auth";
 import { Prisma } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { type ActiveAirport, TenantDatabase } from "../tenancy";
+import { airportFields, toAirport, toAirportMember } from "./airport-rows";
 
-export const airportFields = {
-  id: true,
-  name: true,
-  icaoCode: true,
-  iataCode: true,
-  timezone: true,
-  baseCurrency: true,
-  vatRateBasisPoints: true,
-  createdAt: true,
-} satisfies Prisma.OrganizationSelect;
-
-type AirportRow = Prisma.OrganizationGetPayload<{ select: typeof airportFields }>;
-
-export function toAirport(row: AirportRow): Airport {
-  return { ...row, createdAt: row.createdAt.toISOString() };
-}
-
-/**
- * Super Admin work on Airports. It runs outside any one Airport (system role, ADR-0002), so it
- * uses the owner connection, not the tenant one.
- */
 @Injectable()
 export class AirportsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly airportDatabase: TenantDatabase,
     private readonly auth: AuthService<Auth>,
   ) {}
+
+  // Super Admin work runs outside any one Airport (a system role, ADR-0002), so it uses the owner
+  // connection. Everything an Airport's own users do goes through airportDatabase (ADR-0006).
 
   async create(input: CreateAirportInput): Promise<Airport> {
     try {
@@ -83,7 +70,27 @@ export class AirportsService {
     });
     if (existing) throw new ConflictException("This user is already a member of the Airport");
 
-    await this.auth.api.addMember({ body: { userId: user.id, organizationId: airportId, role: "airport_admin" } });
-    return { userId: user.id, name: user.name, email: user.email, role: "airport_admin" };
+    await this.auth.api.addMember({ body: { userId: user.id, organizationId: airportId, role: AIRPORT_ADMIN_ROLE } });
+    return toAirportMember(user, AIRPORT_ADMIN_ROLE);
+  }
+
+  /** The active Airport's own details. */
+  get(airport: ActiveAirport): Promise<Airport> {
+    return this.airportDatabase.run(airport.id, async (tx) => {
+      const row = await tx.organization.findFirst({ select: airportFields });
+      if (!row) throw new NotFoundException("Airport not found");
+      return toAirport(row);
+    });
+  }
+
+  /** The active Airport's members, oldest first. */
+  members(airport: ActiveAirport): Promise<AirportMember[]> {
+    return this.airportDatabase.run(airport.id, async (tx) => {
+      const members = await tx.member.findMany({
+        select: { role: true, user: { select: { id: true, name: true, email: true } } },
+        orderBy: { createdAt: "asc" },
+      });
+      return members.flatMap((m) => (isAirportRole(m.role) ? [toAirportMember(m.user, m.role)] : []));
+    });
   }
 }

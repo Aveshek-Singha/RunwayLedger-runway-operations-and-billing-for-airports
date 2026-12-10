@@ -1,4 +1,5 @@
 import type { INestApplication } from "@nestjs/common";
+import type { Airport } from "@runwayledger/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -19,8 +20,8 @@ const setActiveAirport = (agent: Agent, airportId: string) =>
 describe.skipIf(!process.env.DATABASE_URL)("Signing in and working in one Airport", () => {
   let app: INestApplication;
   let superAdmin: Agent;
-  let airportA: { id: string };
-  let airportB: { id: string };
+  let airportA: Airport;
+  let airportB: Airport;
   let adminOfA: string;
   let adminOfB: string;
   let adminOfBoth: string;
@@ -113,6 +114,16 @@ describe.skipIf(!process.env.DATABASE_URL)("Signing in and working in one Airpor
     const emails = members.body.map((m: { email: string }) => m.email);
     expect(emails).toContain(adminOfA);
     expect(emails).not.toContain(adminOfB);
+  });
+
+  it("Better Auth's own Airport routes give a user of Airport A nothing from Airport B", async () => {
+    const user = await signIn(app, adminOfA);
+
+    const full = await user.get("/api/auth/organization/get-full-organization").query({ organizationId: airportB.id });
+    const members = await user.get("/api/auth/organization/list-members").query({ organizationId: airportB.id });
+
+    expect(full.status).toBe(403);
+    expect(members.status).toBe(403);
   });
 
   it("a Super Admin works outside every Airport, so Airport routes refuse them", async () => {

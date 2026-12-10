@@ -1,4 +1,4 @@
-import { SUPER_ADMIN_ROLE } from "@runwayledger/contracts";
+import { AIRPORT_ADMIN_ROLE, type AirportRole, SUPER_ADMIN_ROLE } from "@runwayledger/contracts";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { admin, organization } from "better-auth/plugins";
@@ -12,18 +12,18 @@ import type { PrismaClient } from "../generated/prisma/client";
 export const AUTH_BASE_PATH = "/api/auth";
 
 /**
- * Airport roles (ADR-0002) as organization member roles. Only Airport Admin may manage the
- * Airport's members and invitations; what the other roles may do in RunwayLedger itself is
- * enforced by our own role guard (#3), not by these Better Auth permissions.
+ * Airport roles (ADR-0002) as organization member roles. None of them gets Better Auth's own
+ * organization-management permissions (rename, invite, add or remove members, change roles):
+ * managing an Airport's users goes through RunwayLedger's API and its role guard (#3), so the rules
+ * live in one place and every change can be audited. Members can still list and switch Airports.
  */
 const airportAc = createAccessControl(airportAccess.defaultStatements);
-const airportStaff = airportAc.newRole(airportAccess.memberAc.statements);
-const airportRoles = {
-  airport_admin: airportAc.newRole(airportAccess.ownerAc.statements),
-  atc: airportStaff,
-  finance: airportStaff,
-  management: airportStaff,
-  operator: airportStaff,
+const airportMember = airportAc.newRole(airportAccess.memberAc.statements);
+const airportRoles: Record<AirportRole, typeof airportMember> = {
+  airport_admin: airportMember,
+  atc: airportMember,
+  finance: airportMember,
+  management: airportMember,
 };
 
 /** System roles (admin plugin). Only Super Admin may manage users across RunwayLedger. */
@@ -48,8 +48,8 @@ export function createAuth(prisma: PrismaClient, env: Env) {
         ? { crossSubDomainCookies: { enabled: true, domain: env.AUTH_COOKIE_DOMAIN } }
         : {}),
     },
-    // Rate limiting of sign-in through Upstash arrives with the public demo (#21).
-    rateLimit: { enabled: false },
+    // Better Auth's built-in rate limiting (in memory, on in production only) guards sign-in until
+    // the Upstash-backed limits arrive with the public demo (#21).
     telemetry: { enabled: false },
     databaseHooks: {
       session: {
@@ -76,9 +76,11 @@ export function createAuth(prisma: PrismaClient, env: Env) {
       organization({
         ac: airportAc,
         roles: airportRoles,
-        creatorRole: "airport_admin",
-        // Airports are created by a Super Admin through our own endpoint, never by members.
+        creatorRole: AIRPORT_ADMIN_ROLE,
+        // Airports are created by a Super Admin through our own endpoint, never by members, and are
+        // retired rather than deleted.
         allowUserToCreateOrganization: false,
+        disableOrganizationDeletion: true,
         schema: {
           organization: {
             additionalFields: {

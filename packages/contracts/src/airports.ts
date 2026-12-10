@@ -51,9 +51,17 @@ export type Airport = {
   createdAt: string;
 };
 
-/** Roles a user can hold at one Airport (organization member roles, ADR-0002). */
-export const AIRPORT_ROLES = ["airport_admin", "atc", "finance", "management", "operator"] as const;
+/**
+ * Roles a user can hold at one Airport (organization member roles, ADR-0002). The Operator portal
+ * role (ADR-0004) is out of scope for the MVP and arrives with the portal.
+ */
+export const AIRPORT_ROLES = ["airport_admin", "atc", "finance", "management"] as const;
 export type AirportRole = (typeof AIRPORT_ROLES)[number];
+export const AIRPORT_ADMIN_ROLE = "airport_admin" satisfies AirportRole;
+
+export function isAirportRole(value: string): value is AirportRole {
+  return (AIRPORT_ROLES as readonly string[]).includes(value);
+}
 
 /** The one system role (Better Auth admin plugin), never mixed with Airport roles. */
 export const SUPER_ADMIN_ROLE = "super_admin";

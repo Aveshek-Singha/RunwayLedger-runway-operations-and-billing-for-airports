@@ -91,6 +91,44 @@ describe.skipIf(!process.env.DATABASE_URL)("Airports", () => {
       .expect(403);
   });
 
+  it("an Airport Admin cannot create, rename or delete an Airport through Better Auth's own routes", async () => {
+    const airport = await createAirport(superAdmin);
+    const email = testEmail("admin");
+    await addAirportAdmin(superAdmin, airport.id, email);
+    const admin = await signIn(app, email);
+
+    const create = await admin
+      .post("/api/auth/organization/create")
+      .set("Origin", ORIGIN)
+      .send({ name: "Rogue Airport", slug: `rogue-${airport.id}` });
+    const rename = await admin
+      .post("/api/auth/organization/update")
+      .set("Origin", ORIGIN)
+      .send({ organizationId: airport.id, data: { name: "Renamed" } });
+    const remove = await admin
+      .post("/api/auth/organization/delete")
+      .set("Origin", ORIGIN)
+      .send({ organizationId: airport.id });
+
+    expect([create.status, rename.status, remove.status]).toEqual([403, 403, 404]);
+    const after = await admin.get(`/airports/${airport.id}`).expect(200);
+    expect(after.body.name).toBe(airport.name);
+  });
+
+  it("an Airport Admin cannot add members through Better Auth's own routes", async () => {
+    const airport = await createAirport(superAdmin);
+    const email = testEmail("admin");
+    await addAirportAdmin(superAdmin, airport.id, email);
+    const admin = await signIn(app, email);
+
+    const invite = await admin
+      .post("/api/auth/organization/invite-member")
+      .set("Origin", ORIGIN)
+      .send({ email: testEmail("invitee"), role: "atc", organizationId: airport.id });
+
+    expect(invite.status).toBe(403);
+  });
+
   it("nobody signed in can create Airports", async () => {
     await request(app.getHttpServer()).post("/airports").send(airportInput()).expect(401);
   });
