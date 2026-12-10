@@ -3,6 +3,7 @@ import { AirportRegistryModule } from "./airport-registry/airport-registry.modul
 import { AircraftTypesModule } from "./aircraft-types/aircraft-types.module";
 import { AirportsModule } from "./airports/airports.module";
 import { AuthModule } from "./auth";
+import { ExchangeRatesModule } from "./exchange-rates/exchange-rates.module";
 import { HealthController } from "./health/health.controller";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RunwayConfigurationModule } from "./runway-configuration/runway-configuration.module";
@@ -12,7 +13,7 @@ import { TenancyModule } from "./tenancy";
 @Module({
   imports: [
     PrismaModule, AuthModule, TenancyModule, AirportsModule, RunwayConfigurationModule, AircraftTypesModule,
-    AirportRegistryModule, TariffsModule,
+    AirportRegistryModule, TariffsModule, ExchangeRatesModule,
   ],
   controllers: [HealthController],
 })

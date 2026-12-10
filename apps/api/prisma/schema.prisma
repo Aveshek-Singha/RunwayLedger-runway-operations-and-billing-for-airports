@@ -121,6 +121,7 @@ model Organization {
   operators      Operator[]
   aircraft       Aircraft[]
   tariffVersions TariffVersion[]
+  exchangeRates  ExchangeRate[]
 
   @@map("airports")
 }
@@ -312,4 +313,20 @@ model TariffVersion {
   @@unique([airportId, effectiveFrom])
   @@unique([airportId, id])
   @@map("tariff_versions")
+}
+
+model ExchangeRate {
+  id            String   @id @default(uuid())
+  airportId     String   @map("airport_id")
+  effectiveDate DateTime @db.Date @map("effective_date")
+  /// Decimal BDT per USD as accepted by the pricing engine.
+  bdtPerUsd     String   @map("bdt_per_usd")
+  recordedAt    DateTime @default(now()) @map("recorded_at")
+  /// Orders same-date corrections even when recordedAt is identical.
+  sequence      BigInt   @default(autoincrement())
+
+  airport Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
+
+  @@index([airportId, effectiveDate(sort: Desc), sequence(sort: Desc)])
+  @@map("exchange_rates")
 }
