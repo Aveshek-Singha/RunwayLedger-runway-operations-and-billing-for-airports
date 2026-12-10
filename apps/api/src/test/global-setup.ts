@@ -18,7 +18,7 @@ export default async function setup(): Promise<void> {
   }
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
   try {
-    await prisma.$executeRawUnsafe('TRUNCATE "users", "airports", "verifications" CASCADE');
+    await prisma.$executeRaw`TRUNCATE "users", "airports", "verifications", "aircraft_types" CASCADE`;
   } finally {
     await prisma.$disconnect();
   }

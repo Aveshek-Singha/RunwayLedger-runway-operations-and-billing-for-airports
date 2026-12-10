@@ -2,7 +2,6 @@ import { createParamDecorator, type ExecutionContext, UnauthorizedException } fr
 import type { AuditEntry } from "@runwayledger/contracts";
 import type { SessionRequest } from "../auth";
 import { Prisma } from "../generated/prisma/client";
-import type { TenantTransaction } from "../tenancy";
 
 export const AuditActorId = createParamDecorator((_data: unknown, context: ExecutionContext): string => {
   const actorId = context.switchToHttp().getRequest<SessionRequest>().session?.user.id;
@@ -11,16 +10,28 @@ export const AuditActorId = createParamDecorator((_data: unknown, context: Execu
 });
 
 type AuditChange = Pick<AuditEntry, "actorId" | "action" | "resourceType" | "resourceId"> & {
-  airportId: string;
+  airportId: string | null;
   before: Prisma.InputJsonObject | null;
   after: Prisma.InputJsonObject;
   occurredAt: Date;
 };
 
-/** Call inside the same Airport transaction that changes the record. */
-export async function recordAuditEntry(tx: TenantTransaction, change: AuditChange): Promise<void> {
+/** Use the transaction that changes the record. Global entries have no Airport. */
+export async function recordAuditEntry(tx: Prisma.TransactionClient, change: AuditChange): Promise<void> {
   const actor = await tx.user.findUniqueOrThrow({ where: { id: change.actorId }, select: { name: true } });
   await tx.auditEntry.create({
     data: { ...change, actorName: actor.name, before: change.before ?? Prisma.DbNull },
   });
+}
+
+export async function listAuditEntries(
+  db: Pick<Prisma.TransactionClient, "auditEntry">,
+  where: { airportId: string | null; resourceType?: string },
+): Promise<AuditEntry[]> {
+  const entries = await db.auditEntry.findMany({
+    where,
+    omit: { airportId: true },
+    orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+  });
+  return entries.map((entry) => ({ ...entry, occurredAt: entry.occurredAt.toISOString() }));
 }
