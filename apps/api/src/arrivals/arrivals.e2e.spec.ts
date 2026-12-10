@@ -91,6 +91,39 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     });
   });
 
+  it("corrects a Movement detail with an ordered, attributable history", async () => {
+    const { body: arrival } = await requestLanding().expect(201);
+    const historyPath = `${airportPath()}/movements/${arrival.id}/history`;
+    const correct = (newValue: number) => atc.post(`${airportPath()}/movements/${arrival.id}/corrections`)
+      .set("Origin", ORIGIN).send({ field: "passengers", newValue, reason: `Verified count ${newValue}` });
+
+    now = new Date("2030-01-07T02:01:00.000Z");
+    await correct(58).expect(200);
+    now = new Date("2030-01-07T02:02:00.000Z");
+    const { body: secondCorrection } = await correct(60).expect(200);
+
+    expect(secondCorrection).toMatchObject({
+      movementId: arrival.id,
+      direction: "arrival",
+      flightNumber: "TST101",
+      passengers: 60,
+      cargoKg: null,
+      events: [
+        { type: "state", state: "landing_requested", sequence: 1, actorId: atcMember.userId, occurredAt: "2030-01-07T02:00:00.000Z" },
+        {
+          type: "correction", field: "passengers", oldValue: 52, newValue: 58, reason: "Verified count 58",
+          sequence: 2, actorId: atcMember.userId, occurredAt: "2030-01-07T02:01:00.000Z",
+        },
+        {
+          type: "correction", field: "passengers", oldValue: 58, newValue: 60, reason: "Verified count 60",
+          sequence: 3, actorId: atcMember.userId, occurredAt: "2030-01-07T02:02:00.000Z",
+        },
+      ],
+    });
+    expect((await atc.get(path()).expect(200)).body[0]).toMatchObject({ passengers: 60, cargoKg: null });
+    expect((await admin.get(historyPath).expect(200)).body).toEqual(secondCorrection);
+  });
+
   it("records a coded holding reason when no runway is free", async () => {
     await configure("runways", { designator: "09/27", status: "closed" }).expect(201);
     const { body: arrival } = await requestLanding().expect(201);
