@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { randomInt, randomUUID } from "node:crypto";
 import type { INestApplication, Type } from "@nestjs/common";
-import { Test } from "@nestjs/testing";
+import { Test, type TestingModuleBuilder } from "@nestjs/testing";
 import type { Airport, AirportMember, CreateAirportInput } from "@runwayledger/contracts";
 import request from "supertest";
 import { expect } from "vitest";
@@ -10,8 +10,13 @@ import { type Auth, AuthService } from "../auth";
 import { createSuperAdmin } from "../auth/super-admin";
 
 /** Boots the real API module, configured as main.ts configures it, for HTTP tests. */
-export async function bootApp(controllers: Type[] = []): Promise<INestApplication> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule], controllers }).compile();
+export async function bootApp(
+  controllers: Type[] = [],
+  configure?: (builder: TestingModuleBuilder) => void,
+): Promise<INestApplication> {
+  const builder = Test.createTestingModule({ imports: [AppModule], controllers });
+  configure?.(builder);
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ bodyParser: false });
   await app.init();
   return app;
