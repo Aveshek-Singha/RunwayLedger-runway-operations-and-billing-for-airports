@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AirportRegistryModule } from "./airport-registry/airport-registry.module";
 import { AircraftTypesModule } from "./aircraft-types/aircraft-types.module";
 import { AirportsModule } from "./airports/airports.module";
 import { AuthModule } from "./auth";
@@ -8,7 +9,10 @@ import { RunwayConfigurationModule } from "./runway-configuration/runway-configu
 import { TenancyModule } from "./tenancy";
 
 @Module({
-  imports: [PrismaModule, AuthModule, TenancyModule, AirportsModule, RunwayConfigurationModule, AircraftTypesModule],
+  imports: [
+    PrismaModule, AuthModule, TenancyModule, AirportsModule, RunwayConfigurationModule, AircraftTypesModule,
+    AirportRegistryModule,
+  ],
   controllers: [HealthController],
 })
 export class AppModule {}

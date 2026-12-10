@@ -433,7 +433,7 @@ function OperatingHoursSettings({
 
 function AuditLog({ configuration }: { configuration: Configuration }) {
   return (
-    <section className={styles.section}>
+    <section id="audit-log" className={styles.section}>
       <h2>Audit log</h2>
       {configuration.audit.length === 0 && <p>No configuration changes yet.</p>}
       {configuration.audit.map((entry) => {

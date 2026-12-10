@@ -59,7 +59,7 @@ A document that reverses all or part of an issued **Invoice**; corrections are a
 _Avoid_: Refund, correction, adjustment
 
 **Billing currency**:
-The currency an **Operator** is invoiced in: BDT for domestic **Operators**, USD for international ones.
+The currency an **Operator** is invoiced in. It defaults to BDT for domestic **Operators** and USD for international ones. Either type can use BDT or USD when explicitly configured.
 _Avoid_: Invoice currency, payment currency
 
 **Exchange rate**:

@@ -117,6 +117,9 @@ model Organization {
   runways        Runway[]
   auditEntries   AuditEntry[]
   operatingHours AirportOperatingHours?
+  stands         Stand[]
+  operators      Operator[]
+  aircraft       Aircraft[]
 
   @@map("airports")
 }
@@ -229,6 +232,67 @@ model AircraftType {
   category String
   mtowKg   Float  @map("mtow_kg")
   seats    Int
+  aircraft Aircraft[]
 
   @@map("aircraft_types")
+}
+
+model Stand {
+  id         String    @id @default(uuid())
+  airportId  String    @map("airport_id")
+  designator String
+  retiredAt  DateTime? @map("retired_at")
+
+  airport Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
+
+  @@unique([airportId, designator])
+  @@map("stands")
+}
+
+enum OperatorType {
+  domestic
+  international
+}
+
+enum BillingCurrency {
+  BDT
+  USD
+}
+
+model Operator {
+  id              String          @id @default(uuid())
+  airportId       String          @map("airport_id")
+  name            String
+  icaoCode        String          @map("icao_code")
+  iataCode        String?         @map("iata_code")
+  billingContact  String          @map("billing_contact")
+  type            OperatorType
+  billingCurrency BillingCurrency @map("billing_currency")
+  retiredAt       DateTime?       @map("retired_at")
+
+  airport  Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
+  aircraft Aircraft[]
+
+  @@unique([airportId, id])
+  @@unique([airportId, icaoCode])
+  @@unique([airportId, iataCode])
+  @@map("operators")
+}
+
+model Aircraft {
+  id             String    @id @default(uuid())
+  airportId      String    @map("airport_id")
+  registration   String
+  aircraftTypeId String    @map("aircraft_type_id")
+  operatorId     String    @map("operator_id")
+  retiredAt      DateTime? @map("retired_at")
+
+  airport      Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
+  aircraftType AircraftType @relation(fields: [aircraftTypeId], references: [id], onDelete: Restrict)
+  operator     Operator    @relation(fields: [airportId, operatorId], references: [airportId, id], onDelete: Restrict)
+
+  @@unique([airportId, registration])
+  @@index([airportId, operatorId, retiredAt])
+  @@index([aircraftTypeId])
+  @@map("aircraft")
 }
