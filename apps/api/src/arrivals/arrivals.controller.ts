@@ -6,6 +6,8 @@ import {
   assignStandSchema,
   type ClearToLandInput,
   clearToLandSchema,
+  type HoldArrivalInput,
+  holdArrivalSchema,
   type RequestLandingInput,
   requestLandingSchema,
 } from "@runwayledger/contracts";
@@ -38,6 +40,17 @@ export class ArrivalsController {
     @Body(new ZodBody(requestLandingSchema)) input: RequestLandingInput,
   ): Promise<Arrival> {
     return this.arrivals.requestLanding(airport.id, actorId, input);
+  }
+
+  @Post(":movementId/hold")
+  @HttpCode(200)
+  hold(
+    @CurrentAirport() airport: ActiveAirport,
+    @Param("movementId") movementId: string,
+    @AuditActorId() actorId: string,
+    @Body(new ZodBody(holdArrivalSchema)) input: HoldArrivalInput,
+  ): Promise<Arrival> {
+    return this.arrivals.hold(airport.id, movementId, actorId, input.delayReason);
   }
 
   @Post(":movementId/clear-to-land")

@@ -1,6 +1,9 @@
 import type { INestApplication } from "@nestjs/common";
 import type { Aircraft, Airport, AirportMember, Operator } from "@runwayledger/contracts";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { io, type Socket } from "socket.io-client";
+import request from "supertest";
+import { setTimeout as delay } from "node:timers/promises";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaService } from "../prisma/prisma.service";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
 import {
@@ -13,6 +16,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Arrival Movements", () => {
   let airport: Airport;
   let admin: Agent;
   let atc: Agent;
+  let atcEmail: string;
   let atcMember: AirportMember;
   let aircraftTypeId: string;
   let operator: Operator;
@@ -48,7 +52,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Arrival Movements", () => {
     const adminEmail = testEmail("arrival-admin");
     await addAirportAdmin(superAdmin, airport.id, adminEmail);
     admin = await signIn(app, adminEmail);
-    const atcEmail = testEmail("arrival-atc");
+    atcEmail = testEmail("arrival-atc");
     const atcResponse = await configure("members", {
       name: "Test ATC", email: atcEmail, password: PASSWORD, role: "atc",
     }).expect(201);
@@ -76,11 +80,92 @@ describe.skipIf(!process.env.DATABASE_URL)("Arrival Movements", () => {
       route: "domestic",
       passengers: 52,
       cargoKg: null,
+      holdingMinutes: 0,
+      requestedAt: now.toISOString(),
+      priority: false,
+      emergency: false,
       latestEntry: {
         state: "landing_requested", sequence: 1, actorId: atcMember.userId, occurredAt: now.toISOString(),
-        runway: null, stand: null,
+        runway: null, stand: null, delayReason: null,
       },
     });
+  });
+
+  it("records a coded holding reason when no runway is free", async () => {
+    await configure("runways", { designator: "09/27", status: "closed" }).expect(201);
+    const { body: arrival } = await requestLanding().expect(201);
+    const hold = (delayReason: string) => atc.post(`${path()}/${arrival.id}/hold`).set("Origin", ORIGIN)
+      .send({ delayReason });
+    await hold("free text").expect(400);
+    const { body: held } = await hold("runway_closed").expect(200);
+    expect(held.latestEntry).toMatchObject({
+      state: "holding", delayReason: "runway_closed", sequence: 2, actorId: atcMember.userId,
+    });
+    expect((await atc.get(path()).expect(200)).body).toEqual([held]);
+  });
+
+  it("counts holding from the first reason until clearance, including repeated entries", async () => {
+    const { body: runway } = await configure("runways", { designator: "09/27", status: "closed" }).expect(201);
+    await admin.put(`${airportPath()}/operating-hours`).set("Origin", ORIGIN)
+      .send({ windows: [{ weekday: 1, opensAt: "08:00", closesAt: "09:00" }] }).expect(200);
+    const { body: arrival } = await requestLanding().expect(201);
+    const command = (action: string) => atc.post(`${path()}/${arrival.id}/${action}`).set("Origin", ORIGIN);
+    now = new Date("2030-01-07T02:01:00Z");
+    await command("hold").send({ delayReason: "runway_closed" }).expect(200);
+    await admin.patch(`${airportPath()}/runways/${runway.id}/status`).set("Origin", ORIGIN)
+      .send({ status: "maintenance" }).expect(200);
+    now = new Date("2030-01-07T02:03:00Z");
+    const { body: updated } = await command("hold").send({ delayReason: "runway_maintenance" }).expect(200);
+    expect(updated).toMatchObject({
+      holdingMinutes: 2,
+      latestEntry: { state: "holding", delayReason: "runway_maintenance", sequence: 3 },
+    });
+    now = new Date("2030-01-07T02:04:00Z");
+    expect((await atc.get(path()).expect(200)).body[0].holdingMinutes).toBe(3);
+
+    await admin.patch(`${airportPath()}/runways/${runway.id}/status`).set("Origin", ORIGIN)
+      .send({ status: "open" }).expect(200);
+    now = new Date("2030-01-07T02:05:30Z");
+    const { body: cleared } = await command("clear-to-land").send({ runwayId: runway.id }).expect(200);
+    expect(cleared).toMatchObject({ holdingMinutes: 4.5, latestEntry: { state: "cleared_to_land", sequence: 4 } });
+    await command("hold").send({ delayReason: "runway_occupied" }).expect(409);
+
+    now = new Date("2030-01-07T02:08:00Z");
+    const { body: landed } = await command("record-landing").expect(200);
+    expect(landed.holdingMinutes).toBe(4.5);
+  });
+
+  it("orders the live landing queue by emergency, priority, and original request time", async () => {
+    const { body: runway } = await configure("runways", { designator: "09/27", status: "open" }).expect(201);
+    await admin.put(`${airportPath()}/operating-hours`).set("Origin", ORIGIN)
+      .send({ windows: [{ weekday: 1, opensAt: "08:00", closesAt: "09:00" }] }).expect(200);
+    const cases = [
+      { flightNumber: "TST101" },
+      { flightNumber: "TST102", priority: true },
+      { flightNumber: "TST103", emergency: true },
+      { flightNumber: "TST104", priority: true },
+      { flightNumber: "TST105", priority: true, emergency: true },
+      { flightNumber: "TST106" },
+    ];
+    let clearedId = "";
+    let holdingId = "";
+    for (const fields of cases) {
+      now = new Date(now.getTime() + 60_000);
+      const { body } = await requestLanding(fields).expect(201);
+      if (fields.flightNumber === "TST106") clearedId = body.id;
+      if (fields.flightNumber === "TST102") holdingId = body.id;
+    }
+    const hold = () => atc.post(`${path()}/${holdingId}/hold`).set("Origin", ORIGIN)
+      .send({ delayReason: "runway_occupied" });
+    expect((await hold().expect(409)).body.message).toContain("unavailable");
+    await atc.post(`${path()}/${clearedId}/clear-to-land`).set("Origin", ORIGIN)
+      .send({ runwayId: runway.id }).expect(200);
+    await hold().expect(200);
+    const board = `${airportPath()}/live-board`;
+    const { body } = await atc.get(board).expect(200);
+    expect(body.landing.map(({ flightNumber }: { flightNumber: string }) => flightNumber))
+      .toEqual(["TST103", "TST105", "TST102", "TST104", "TST101"]);
+    expect(body.takeoff).toEqual([]);
   });
 
   it("clears a requested arrival on an open runway at the start of Airport-local operating hours", async () => {
@@ -95,7 +180,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Arrival Movements", () => {
       ...arrival,
       latestEntry: {
         state: "cleared_to_land", sequence: 2, actorId: atcMember.userId, occurredAt: now.toISOString(),
-        runway: { id: runway.id, designator: "09/27" }, stand: null,
+        runway: { id: runway.id, designator: "09/27" }, stand: null, delayReason: null,
       },
     });
   });
@@ -119,7 +204,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Arrival Movements", () => {
     const landing = await atc.post(`${path()}/${first.id}/record-landing`).set("Origin", ORIGIN).expect(200);
     expect(landing.body.latestEntry).toEqual({
       state: "landed", sequence: 3, actorId: atcMember.userId, occurredAt: now.toISOString(),
-      runway: { id: runway.id, designator: "09/27" }, stand: null,
+      runway: { id: runway.id, designator: "09/27" }, stand: null, delayReason: null,
     });
     await clear(second.id).expect(200);
   });
@@ -140,7 +225,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Arrival Movements", () => {
       .send({ standId: stand.id }).expect(200);
     expect(onStand.latestEntry).toEqual({
       state: "on_stand", sequence: 4, actorId: atcMember.userId, occurredAt: now.toISOString(),
-      runway: { id: runway.id, designator: "09/27" }, stand: { id: stand.id, designator: "A01" },
+      runway: { id: runway.id, designator: "09/27" }, stand: { id: stand.id, designator: "A01" }, delayReason: null,
     });
     expect((await atc.get(path()).expect(200)).body).toEqual([]);
   });
@@ -211,6 +296,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Arrival Movements", () => {
     await configure("members", { name: "Test Finance", email: financeEmail, password: PASSWORD, role: "finance" }).expect(201);
     const finance = await signIn(app, financeEmail);
     for (const agent of [admin, finance]) {
+      await agent.get(`${airportPath()}/live-board`).expect(403);
       await agent.post(`${path()}/request-landing`).set("Origin", ORIGIN).expect(403);
       await agent.post(`${path()}/${arrival.id}/record-landing`).set("Origin", ORIGIN).expect(403);
     }
@@ -230,6 +316,98 @@ describe.skipIf(!process.env.DATABASE_URL)("Arrival Movements", () => {
       route: "international", traffic: "cargo", passengers: undefined, cargoKg: 1200.5,
     }).expect(201);
     expect(cargo).toMatchObject({ route: "international", passengers: null, cargoKg: 1200.5 });
+  });
+
+  describe("live board connections", () => {
+    let url: string;
+    const clients: Socket[] = [];
+
+    beforeAll(async () => {
+      await app.listen(0, "127.0.0.1");
+      url = await app.getUrl();
+    });
+
+    afterEach(() => {
+      for (const client of clients.splice(0)) client.disconnect();
+    });
+
+    async function sessionCookie(email: string) {
+      const response = await request(app.getHttpServer()).post("/api/auth/sign-in/email").set("Origin", ORIGIN)
+        .send({ email, password: PASSWORD }).expect(200);
+      const cookies = response.get("Set-Cookie");
+      if (!cookies?.length) throw new Error("Sign-in did not return a session cookie");
+      return cookies.map((cookie) => cookie.split(";")[0]).join("; ");
+    }
+
+    function client(cookie?: string, origin = ORIGIN, airportId?: string) {
+      const socket = io(url, {
+        autoConnect: false,
+        reconnection: false,
+        timeout: 2000,
+        transports: ["websocket"],
+        extraHeaders: cookie ? { Cookie: cookie, Origin: origin } : { Origin: origin },
+        auth: { airportId },
+      });
+      clients.push(socket);
+      return socket;
+    }
+
+    function connect(socket: Socket) {
+      return new Promise<void>((resolve, reject) => {
+        socket.once("connect", resolve);
+        socket.once("connect_error", reject);
+        socket.connect();
+      });
+    }
+
+    it("pushes committed Movement changes only to the active Airport room", async () => {
+      const other = await createAirport(superAdmin);
+      const otherAdminEmail = testEmail("other-board-admin");
+      const observerEmail = testEmail("other-board-management");
+      await addAirportAdmin(superAdmin, other.id, otherAdminEmail);
+      const otherAdmin = await signIn(app, otherAdminEmail);
+      await otherAdmin.post(`/airports/${other.id}/members`).set("Origin", ORIGIN)
+        .send({ name: "Test Management", email: observerEmail, password: PASSWORD, role: "management" })
+        .expect(201);
+      const observer = await signIn(app, observerEmail);
+      await observer.get(`/airports/${other.id}/live-board`).expect(200);
+      await observer.get(`${airportPath()}/live-board`).expect(404);
+
+      // Clients cannot override their Airport by supplying another ID in the handshake.
+      const same = client(await sessionCookie(atcEmail), ORIGIN, other.id);
+      const foreign = client(await sessionCookie(observerEmail), ORIGIN, airport.id);
+      const foreignEvents: string[] = [];
+      foreign.on("movements:changed", () => foreignEvents.push("movements:changed"));
+      await Promise.all([connect(same), connect(foreign)]);
+      const received = new Promise<void>((resolve) => same.once("movements:changed", resolve));
+
+      const { body: arrival } = await requestLanding().expect(201);
+      expect(await Promise.race([received.then(() => "received"), delay(1500, "timeout")])).toBe("received");
+      const { body } = await atc.get(`${airportPath()}/live-board`).expect(200);
+      expect(body.landing.map(({ id }: { id: string }) => id)).toEqual([arrival.id]);
+      await delay(150);
+      expect(foreignEvents).toEqual([]);
+    });
+
+    it("disconnects a signed-out subscriber before delivering further changes", async () => {
+      const cookie = await sessionCookie(atcEmail);
+      const socket = client(cookie);
+      await connect(socket);
+      const events: string[] = [];
+      socket.on("movements:changed", () => events.push("movement"));
+      const disconnected = new Promise<string>((resolve) => socket.once("disconnect", resolve));
+      await request(app.getHttpServer()).post("/api/auth/sign-out").set({ Origin: ORIGIN, Cookie: cookie }).expect(200);
+      await requestLanding().expect(201);
+      expect(await Promise.race([disconnected, delay(1500, "timeout")])).toBe("io server disconnect");
+      expect(events).toEqual([]);
+    });
+
+    it("authenticates the live board handshake with the existing session and trusted origin", async () => {
+      await expect(connect(client())).rejects.toThrow("Sign in to view the live board");
+      const cookie = await sessionCookie(atcEmail);
+      await expect(connect(client(cookie, "https://untrusted.example.test"))).rejects.toThrow();
+      await expect(connect(client(cookie))).resolves.toBeUndefined();
+    });
   });
 
   it("lets only one of two simultaneous clearances reserve the same runway", async () => {
