@@ -1,0 +1,21 @@
+{
+  "name": "runwayledger",
+  "private": true,
+  "description": "Runway operations and billing for airports",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:up": "docker compose up -d postgres redis redis-http",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "turbo": "2.11.14",
+    "typescript": "6.0.3"
+  }
+}

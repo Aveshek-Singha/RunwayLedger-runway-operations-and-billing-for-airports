@@ -1,0 +1,12 @@
+// RunwayLedger database schema. Models arrive with the first MVP tickets.
+// Connection URLs live in prisma.config.ts (CLI) and src/prisma/prisma.service.ts (runtime).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
