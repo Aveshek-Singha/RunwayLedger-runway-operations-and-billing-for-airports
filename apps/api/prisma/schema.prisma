@@ -318,6 +318,7 @@ model TariffVersion {
   usedAt         DateTime? @map("used_at")
 
   airport Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
+  invoices Invoice[]
 
   @@unique([airportId, effectiveFrom])
   @@unique([airportId, id])
@@ -393,6 +394,7 @@ model Movement {
   aircraft Aircraft        @relation(fields: [airportId, aircraftId], references: [airportId, id], onDelete: Restrict)
   operator Operator        @relation(fields: [airportId, operatorId], references: [airportId, id], onDelete: Restrict)
   entries  MovementEntry[]
+  invoice  Invoice?
   arrival  Movement?       @relation("PairedMovements", fields: [airportId, arrivalId], references: [airportId, id], onDelete: Restrict)
   pairedDeparture Movement? @relation("PairedMovements")
 
@@ -400,6 +402,27 @@ model Movement {
   @@unique([airportId, arrivalId])
   @@index([airportId, direction])
   @@map("movements")
+}
+
+model Invoice {
+  id                 String          @id @default(uuid())
+  airportId          String          @map("airport_id")
+  movementId         String          @map("movement_id")
+  happenedAt         DateTime        @map("happened_at")
+  currency           BillingCurrency
+  mtowKg             Float           @map("mtow_kg")
+  vatRateBasisPoints Int             @map("vat_rate_basis_points")
+  tariffVersionId    String?         @map("tariff_version_id")
+  bdtPerUsd          String?         @map("bdt_per_usd")
+  pricing            Json?
+  manualLines        Json            @default("[]") @map("manual_lines")
+
+  movement Movement @relation(fields: [airportId, movementId], references: [airportId, id], onDelete: Restrict)
+  tariffVersion TariffVersion? @relation(fields: [airportId, tariffVersionId], references: [airportId, id], onDelete: Restrict)
+
+  @@unique([airportId, movementId])
+  @@unique([airportId, id])
+  @@map("invoices")
 }
 
 model MovementEntry {

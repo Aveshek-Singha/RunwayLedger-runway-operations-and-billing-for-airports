@@ -4,6 +4,8 @@ import {
   type RequestLandingInput,
 } from "@runwayledger/contracts";
 import type { Prisma } from "../generated/prisma/client";
+import { InvoiceJobs } from "../invoices/invoice-jobs";
+import { recordPendingInvoice } from "../invoices/landing-invoice";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
 import { TenantDatabase, type TenantTransaction } from "../tenancy";
 import { LiveBoardSocket } from "./live-board-socket";
@@ -46,6 +48,7 @@ export class ArrivalsService {
     private readonly database: TenantDatabase,
     private readonly clock: ConfigurationClock,
     private readonly liveBoard: LiveBoardSocket,
+    private readonly invoiceJobs: InvoiceJobs,
   ) {}
 
   list(airportId: string): Promise<Arrival[]> {
@@ -147,6 +150,8 @@ export class ArrivalsService {
         airportId, movementId, actorId, state: "landed", sequence: previous.sequence + 1,
         occurredAt: this.clock.now(), runwayId: previous.runway?.id,
       });
+      const invoice = await recordPendingInvoice(tx, airportId, movementId, entry.occurredAt);
+      await this.invoiceJobs.enqueue(tx, { airportId, invoiceId: invoice.id });
       return toArrival(movement, entry, [...entries, entry], entry.occurredAt);
     });
   }
