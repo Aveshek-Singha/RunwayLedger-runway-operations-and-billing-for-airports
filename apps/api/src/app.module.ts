@@ -6,12 +6,13 @@ import { AuthModule } from "./auth";
 import { HealthController } from "./health/health.controller";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RunwayConfigurationModule } from "./runway-configuration/runway-configuration.module";
+import { TariffsModule } from "./tariffs/tariffs.module";
 import { TenancyModule } from "./tenancy";
 
 @Module({
   imports: [
     PrismaModule, AuthModule, TenancyModule, AirportsModule, RunwayConfigurationModule, AircraftTypesModule,
-    AirportRegistryModule,
+    AirportRegistryModule, TariffsModule,
   ],
   controllers: [HealthController],
 })
