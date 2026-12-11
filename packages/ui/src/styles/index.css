@@ -31,6 +31,8 @@
 }
 
 .surface-ink {
+  --on-surface-muted: var(--color-paper-2);
+  --on-surface-error: var(--color-error-on-ink);
   --ring: var(--color-accent-2);
   --on-surface: var(--color-paper);
   --surface-hover: var(--color-ink-2);
