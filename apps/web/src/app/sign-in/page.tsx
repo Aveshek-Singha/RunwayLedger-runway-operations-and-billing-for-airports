@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
+import { Button, TextField } from "@runwayledger/ui";
 import { authClient } from "@/lib/auth-client";
+import styles from "../app-frame.module.css";
 
 export default function SignInPage() {
   const router = useRouter();
@@ -27,24 +29,18 @@ export default function SignInPage() {
   }
 
   return (
-    <main>
+    <>
       <h1>Sign in to RunwayLedger</h1>
-      <form onSubmit={onSubmit}>
-        <p>
-          <label>
-            Email <input name="email" type="email" autoComplete="email" required />
-          </label>
-        </p>
-        <p>
-          <label>
-            Password <input name="password" type="password" autoComplete="current-password" required />
-          </label>
-        </p>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={pending}>
-          {pending ? "Signing in…" : "Sign in"}
-        </button>
+      <form className={styles.signInForm} onSubmit={onSubmit}>
+        <TextField label="Email" name="email" type="email" autoComplete="email" required />
+        <TextField label="Password" name="password" type="password" autoComplete="current-password" required />
+        {error && <p role="alert" className={styles.signInError}>{error}</p>}
+        <div>
+          <Button type="submit" variant="primary" busy={pending} disabled={pending}>
+            {pending ? "Signing in…" : "Sign in"}
+          </Button>
+        </div>
       </form>
-    </main>
+    </>
   );
 }

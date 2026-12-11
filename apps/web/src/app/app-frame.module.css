@@ -1,0 +1,30 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 1/3) · posture: committed · system: packages/ui/src/styles/index.css and design.md · v2.0.0 */
+/* Hallmark · waive 72 · the existing home page reaches the phone gutter at / · the RunwayLedger home keeps the Sign in and Aircraft type catalogue links while the Airport session panel changes separately */
+
+.bare {
+  display: grid;
+  place-items: start center;
+  min-block-size: 100dvh;
+  padding: var(--space-2xl) var(--space-md);
+}
+
+.bareInner {
+  display: grid;
+  gap: var(--space-lg);
+  inline-size: min(100%, 30rem);
+}
+
+.wordmark {
+  font-size: var(--text-lg);
+  font-weight: 800;
+}
+
+.signInForm {
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+.signInError {
+  color: var(--color-error);
+}
