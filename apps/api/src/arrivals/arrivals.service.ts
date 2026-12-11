@@ -5,7 +5,7 @@ import {
 } from "@runwayledger/contracts";
 import type { Prisma } from "../generated/prisma/client";
 import { InvoiceJobs } from "../invoices/invoice-jobs";
-import { recordPendingInvoice } from "../invoices/landing-invoice";
+import { recordPendingInvoice } from "../invoices/movement-invoice";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
 import { TenantDatabase, type TenantTransaction } from "../tenancy";
 import { LiveBoardSocket } from "./live-board-socket";

@@ -9,5 +9,9 @@ export default defineConfig({
     setupFiles: ["src/test-setup.ts"],
     globalSetup: ["src/test/global-setup.ts"],
     environment: "node",
+    // The HTTP suites boot the real API and talk to Postgres. A case that signs in
+    // several Airport roles and reads their audit logs makes dozens of round trips,
+    // which does not fit in Vitest's 5 second default once the suites run in parallel.
+    testTimeout: 30000,
   },
 });

@@ -2,6 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaService } from "../prisma/prisma.service";
+import { refuseAuditEntry } from "../test/audit-refusal";
 import {
   addAirportAdmin, bootApp, createAirport, ORIGIN, PASSWORD, signIn, signInAsNewSuperAdmin, testEmail, type Agent,
 } from "../test/http";
@@ -128,17 +129,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Aircraft type catalogue", () => {
 
   it("rolls back a catalogue write when the audit insert fails", async () => {
     const prisma = app.get(PrismaService);
-    await prisma.$executeRaw`
-      ALTER TABLE audit_entries ADD CONSTRAINT test_refuse_aircraft_type_audit
-      CHECK (("after"->>'icaoCode') IS DISTINCT FROM 'B789') NOT VALID
-    `;
+    const restore = await refuseAuditEntry(prisma, "test_refuse_aircraft_type_audit", "aircraft_type", "icaoCode", "B789");
     try {
       await superAdmin.post(cataloguePath).set("Origin", ORIGIN)
         .send({ ...aircraftType, icaoCode: "B789" }).expect(500);
       const { body: catalogue } = await superAdmin.get(cataloguePath).expect(200);
       expect(catalogue).not.toContainEqual(expect.objectContaining({ icaoCode: "B789" }));
     } finally {
-      await prisma.$executeRaw`ALTER TABLE audit_entries DROP CONSTRAINT test_refuse_aircraft_type_audit`;
+      await restore();
     }
   });
 });
