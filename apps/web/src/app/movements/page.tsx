@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import {
   type Airport,
@@ -13,8 +12,11 @@ import {
   type MovementSummary,
   isAirportRole,
 } from "@runwayledger/contracts";
+import { AirportTime, Button, type Column, DataTable, EmptyState, ErrorState, LoadingState, NumberField, SelectField, TextField } from "@runwayledger/ui";
 import { api, issueMessages } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { Screen, Section } from "../screen";
+import screenStyles from "../screen.module.css";
 import styles from "./movements.module.css";
 
 export default function MovementsPage() {
@@ -23,11 +25,9 @@ export default function MovementsPage() {
   const role = authClient.useActiveMemberRole();
 
   return (
-    <main className={styles.page}>
-      <Link href="/">Home</Link>
-      <h1>Movement history</h1>
+    <Screen title="Movement history" description="Corrections stay in the history; current values use the latest correction.">
       {session.isPending || airport.isPending || role.isPending ? (
-        <p>Loading Airport access…</p>
+        <LoadingState label="Loading Airport access…" />
       ) : session.data && airport.data && isAirportRole(role.data?.role ?? "") ? (
         <MovementHistoryPage
           key={`${airport.data.id}:${session.data.user.id}`}
@@ -37,7 +37,7 @@ export default function MovementsPage() {
       ) : (
         <p>Sign in with an Airport role to view Movement history.</p>
       )}
-    </main>
+    </Screen>
   );
 }
 
@@ -58,7 +58,11 @@ function MovementHistoryPage({ airportId, canCorrect }: { airportId: string; can
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string>();
+  const [loadError, setLoadError] = useState<string>();
+  const [historyError, setHistoryError] = useState<string>();
+  const [correctionError, setCorrectionError] = useState<string>();
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   const [notice, setNotice] = useState<string>();
 
   useEffect(() => {
@@ -71,12 +75,12 @@ function MovementHistoryPage({ airportId, canCorrect }: { airportId: string; can
         setTimezone(airport.timezone);
         setSelectedId((selected) => items.some(({ movementId }) => movementId === selected)
           ? selected : items[0]?.movementId ?? "");
-        setError(undefined);
+        setLoadError(undefined);
       })
-      .catch((issue: unknown) => { if (active) setError(issue instanceof Error ? issue.message : "Could not load Movements"); })
+      .catch((issue: unknown) => { if (active) setLoadError(issue instanceof Error ? issue.message : "Could not load Movements"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [path]);
+  }, [path, loadAttempt]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -86,9 +90,9 @@ function MovementHistoryPage({ airportId, canCorrect }: { airportId: string; can
     let active = true;
     void read<MovementHistoryView>(`${path}/movements/${selectedId}/history`)
       .then((view) => { if (active) setHistory(view); })
-      .catch((issue: unknown) => { if (active) setError(issue instanceof Error ? issue.message : "Could not load Movement history"); });
+      .catch((issue: unknown) => { if (active) setHistoryError(issue instanceof Error ? issue.message : "Could not load Movement history"); });
     return () => { active = false; };
-  }, [path, selectedId]);
+  }, [path, selectedId, historyAttempt]);
 
   useEffect(() => {
     if (!history) return;
@@ -118,18 +122,18 @@ function MovementHistoryPage({ airportId, canCorrect }: { airportId: string; can
       reason,
     });
     if (!parsed.success) {
-      setError(issueMessages(parsed.error.issues));
+      setCorrectionError(issueMessages(parsed.error.issues));
       return;
     }
 
     setBusy(true);
-    setError(undefined);
+    setCorrectionError(undefined);
     try {
       const response = await api<MovementHistoryView>(`${path}/movements/${selectedId}/corrections`, {
         method: "POST", body: parsed.data,
       });
       if (!response.ok) {
-        setError(response.message);
+        setCorrectionError(response.message);
         return;
       }
       setHistory(response.data);
@@ -145,69 +149,85 @@ function MovementHistoryPage({ airportId, canCorrect }: { airportId: string; can
       setReason("");
       setNotice("Correction recorded in Movement history.");
     } catch (issue) {
-      setError(issue instanceof Error ? issue.message : "Could not record correction");
+      setCorrectionError(issue instanceof Error ? issue.message : "Could not record correction");
     } finally {
       setBusy(false);
     }
   }
 
+  if (loading) return <LoadingState label="Loading Movements…" />;
+  if (loadError) {
+    return <ErrorState title="Could not load Movements" message={loadError} onRetry={() => {
+      setLoadError(undefined);
+      setLoading(true);
+      setLoadAttempt((attempt) => attempt + 1);
+    }} />;
+  }
+  if (movements.length === 0) return <EmptyState title="No Movements recorded for this Airport yet." />;
+
   return (
     <>
-      <p>Corrections stay in the history; current values use the latest correction.</p>
-      {error && <p className={styles.error} role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {loading ? <p>Loading Movements…</p> : movements.length === 0 ? <p>No Movements recorded for this Airport yet.</p> : (
-        <>
-          <label className={styles.selector}>Movement
-            <select value={selectedId} onChange={(event) => {
-              setSelectedId(event.target.value); setHistory(undefined); setError(undefined); setNotice(undefined);
-            }}>
-              {movements.map((movement) => (
-                <option key={movement.movementId} value={movement.movementId}>
-                  {movement.direction === "arrival" ? "Arrival" : "Departure"} · {movement.flightNumber} · {stateLabel(movement.latestState)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {selected && <section className={styles.movement} aria-label="Selected Movement">
-            <h2>{selected.direction === "arrival" ? "Arrival" : "Departure"} · {selected.flightNumber}</h2>
-            <p>Passengers: {history?.passengers ?? selected.passengers ?? "—"} · Cargo kg: {history?.cargoKg ?? selected.cargoKg ?? "—"}</p>
-            <p>Current state: {stateLabel(latestState?.state ?? selected.latestState)}</p>
-          </section>}
-          {canCorrect && selected && (hasPassengers || hasCargo) && (
-            <form className={styles.correction} onSubmit={submitCorrection}>
-              <h2>Correct Movement details</h2>
-              <label>Field
-                <select value={field} onChange={(event) => setField(event.target.value as "passengers" | "cargoKg")}>
-                  {hasPassengers && <option value="passengers">Passengers</option>}
-                  {hasCargo && <option value="cargoKg">Cargo kg</option>}
-                </select>
-              </label>
-              <label>Correct value
-                <input
-                  type="number" min="0" step={field === "passengers" ? "1" : "any"} required
-                  value={newValue} onChange={(event) => setNewValue(event.target.value)}
-                />
-              </label>
-              <label>Reason
-                <input maxLength={500} required value={reason} onChange={(event) => setReason(event.target.value)} />
-              </label>
-              <button type="submit" disabled={busy}>{busy ? "Recording…" : "Record correction"}</button>
-            </form>
+      <SelectField label="Movement" className={styles.selector} value={selectedId} onChange={(event) => {
+        setSelectedId(event.target.value);
+        setHistory(undefined);
+        setHistoryError(undefined);
+        setCorrectionError(undefined);
+        setNotice(undefined);
+      }} options={movements.map((movement) => ({
+        value: movement.movementId,
+        label: `${movement.direction === "arrival" ? "Arrival" : "Departure"}, ${movement.flightNumber}, ${stateLabel(movement.latestState)}`,
+      }))} />
+      {selected && (
+        <div className={canCorrect && (hasPassengers || hasCargo) ? styles.split : screenStyles.stack}>
+          <div className={screenStyles.stack}>
+            <Section title={`${selected.direction === "arrival" ? "Arrival" : "Departure"}, ${selected.flightNumber}`} id="selected-movement">
+              <dl className={styles.facts}>
+                <div><dt>Passengers</dt><dd>{history?.passengers ?? selected.passengers ?? "—"}</dd></div>
+                <div><dt>Cargo kg</dt><dd>{history?.cargoKg ?? selected.cargoKg ?? "—"}</dd></div>
+                <div><dt>Current state</dt><dd>{stateLabel(latestState?.state ?? selected.latestState)}</dd></div>
+              </dl>
+            </Section>
+            <Section title="History" id="events">
+              <DataTable
+                caption={`${selected.flightNumber} history`}
+                columns={historyColumns(timezone)}
+                state={historyError ? { status: "error", message: historyError } : history
+                  ? { status: "ready", rows: history.events }
+                  : { status: "loading" }}
+                rowKey={(entry) => String(entry.sequence)}
+                empty={{ title: "No entries yet" }}
+                errorTitle="Could not load Movement history"
+                onRetry={() => {
+                  setHistoryError(undefined);
+                  setHistoryAttempt((attempt) => attempt + 1);
+                }}
+              />
+            </Section>
+          </div>
+          {canCorrect && (hasPassengers || hasCargo) && (
+            <Section title="Correct Movement details" id="correct-movement">
+              <form className={screenStyles.form} aria-labelledby="correct-movement-title" onSubmit={submitCorrection}>
+                <SelectField label="Field" value={field} onChange={(event) => setField(event.target.value as "passengers" | "cargoKg")}
+                  options={correctionFields.filter(({ value }) => value === "passengers" ? hasPassengers : hasCargo)} />
+                <NumberField label="Correct value" min="0" step={field === "passengers" ? "1" : "any"} required
+                  value={newValue} onChange={(event) => setNewValue(event.target.value)} />
+                <TextField label="Reason" maxLength={500} required value={reason} onChange={(event) => setReason(event.target.value)} />
+                {correctionError && <ErrorState title="Correction not recorded" message={correctionError} />}
+                {notice && <p role="status">{notice}</p>}
+                <div><Button type="submit" variant="primary" busy={busy} disabled={busy}>{busy ? "Recording…" : "Record correction"}</Button></div>
+              </form>
+            </Section>
           )}
-          {history && <section className={styles.history} aria-labelledby="events-heading">
-            <h2 id="events-heading">History</h2>
-            <ol>
-              {history.events.map((item) => <li key={item.sequence}>
-                <HistoryEvent event={item} timezone={timezone} />
-              </li>)}
-            </ol>
-          </section>}
-        </>
+        </div>
       )}
     </>
   );
 }
+
+const correctionFields = [
+  { value: "passengers", label: "Passengers" },
+  { value: "cargoKg", label: "Cargo kg" },
+];
 
 function stateLabel(state: string): string {
   return ARRIVAL_STATE_LABELS[state as keyof typeof ARRIVAL_STATE_LABELS]
@@ -215,19 +235,21 @@ function stateLabel(state: string): string {
     ?? state;
 }
 
-function HistoryEvent({ event, timezone }: { event: MovementHistoryEvent; timezone: string }) {
-  const time = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone })
-    .format(new Date(event.occurredAt));
-  const description = event.type === "correction"
-    ? `Corrected ${event.field === "passengers" ? "passengers" : "cargo kg"}: ${event.oldValue} → ${event.newValue}. ${event.reason}`
-    : [stateLabel(event.state), event.delayReason ? DELAY_REASON_LABELS[event.delayReason] : null,
-      event.runway ? `Runway ${event.runway.designator}` : null, event.stand ? `Stand ${event.stand.designator}` : null]
-      .filter(Boolean).join(" · ");
+function historyColumns(timezone: string): Column<MovementHistoryEvent>[] {
+  return [
+    { key: "sequence", header: "Entry", numeric: true, cell: (event) => event.sequence },
+    { key: "when", header: "When", cell: (event) => <AirportTime value={event.occurredAt} timeZone={timezone} /> },
+    { key: "what", header: "What", rowHeader: true, cell: (event) => event.type === "correction"
+      ? `Corrected ${event.field === "passengers" ? "passengers" : "cargo kg"}`
+      : stateLabel(event.state) },
+    { key: "detail", header: "Detail", cell: (event) => <span className={screenStyles.wrap}>{historyDetail(event)}</span> },
+    { key: "by", header: "Recorded by", cell: (event) => <span className={screenStyles.wrap}>{event.actorId}</span> },
+  ];
+}
 
-  return (
-    <>
-      <p>{description}</p>
-      <p><time dateTime={event.occurredAt}>{time}</time> · Recorded by {event.actorId}</p>
-    </>
-  );
+function historyDetail(event: MovementHistoryEvent): string {
+  if (event.type === "correction") return `${event.oldValue} → ${event.newValue}. ${event.reason}`;
+  return [event.delayReason && DELAY_REASON_LABELS[event.delayReason],
+    event.runway && `Runway ${event.runway.designator}`, event.stand && `Stand ${event.stand.designator}`]
+    .filter(Boolean).join(", ");
 }
