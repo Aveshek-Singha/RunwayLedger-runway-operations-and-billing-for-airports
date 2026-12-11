@@ -187,7 +187,8 @@ function MovementHistoryPage({ airportId, canCorrect }: { airportId: string; can
                 <div><dt>Current state</dt><dd>{stateLabel(latestState?.state ?? selected.latestState)}</dd></div>
               </dl>
             </Section>
-            <Section title="History" id="events">
+            <section className={screenStyles.section} aria-labelledby="events-heading">
+              <h2 id="events-heading" className={screenStyles.sectionTitle}>History</h2>
               <DataTable
                 caption={`${selected.flightNumber} history`}
                 columns={historyColumns(timezone)}
@@ -202,7 +203,7 @@ function MovementHistoryPage({ airportId, canCorrect }: { airportId: string; can
                   setHistoryAttempt((attempt) => attempt + 1);
                 }}
               />
-            </Section>
+            </section>
           </div>
           {canCorrect && (hasPassengers || hasCargo) && (
             <Section title="Correct Movement details" id="correct-movement">
