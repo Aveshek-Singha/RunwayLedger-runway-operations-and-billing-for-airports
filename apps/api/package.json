@@ -8,6 +8,7 @@
     "start": "node dist/main.js",
     "typecheck": "prisma generate && tsc -p tsconfig.json --noEmit",
     "test": "prisma generate && vitest run",
+    "db:seed": "prisma generate && tsc -p tsconfig.build.json && node dist/scripts/seed-demo.js",
     "db:migrate": "prisma migrate deploy",
     "create-super-admin": "prisma generate && tsc -p tsconfig.build.json && node dist/scripts/create-super-admin.js"
   },
