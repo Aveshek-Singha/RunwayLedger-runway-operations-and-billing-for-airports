@@ -3,60 +3,73 @@
 import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import {
-  OPERATIONS_REPORT_ROLES, operationsReportKind, reportQuerySchema,
-  type AirportReport, type OperationsReportKind, type ReportOptions, type ReportTable,
+  OPERATIONS_REPORT_ROLES, operationsReportKind, REVENUE_REPORT_ROLES, revenueReportKind, reportQuerySchema,
+  type AirportReport, type OperationsReportKind, type RevenueReportKind, type ReportOptions, type ReportTable,
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
 import { apiUrl } from "@/lib/api-status";
 import { authClient } from "@/lib/auth-client";
 import styles from "./reports.module.css";
 
-const reportLabels: Record<OperationsReportKind, string> = {
+type ReportKind = OperationsReportKind | RevenueReportKind;
+
+const reportLabels: Record<ReportKind, string> = {
   "live-queue": "Live clearance queue",
   holding: "Average holding before landing clearance",
   movements: "Aircraft Movement report",
   clearances: "Landing and take-off clearances",
   "peak-traffic": "Peak traffic analysis",
+  "aircraft-billing": "Aircraft billing",
+  "daily-revenue": "Daily revenue",
+  "date-range-revenue": "Date-range revenue",
+  "operator-revenue": "Operator revenue",
 };
 
 export default function ReportsPage() {
   const session = authClient.useSession();
   const airport = authClient.useActiveOrganization();
   const role = authClient.useActiveMemberRole();
+  const showOperations = OPERATIONS_REPORT_ROLES.some((allowed) => allowed === role.data?.role);
+  const showRevenue = REVENUE_REPORT_ROLES.some((allowed) => allowed === role.data?.role);
 
   return <main className={styles.page}>
     <Link href="/">Home</Link>
-    <h1>Operations reports</h1>
+    <h1>{showOperations && showRevenue ? "Reports" : showRevenue ? "Revenue reports" : "Operations reports"}</h1>
     {session.isPending || airport.isPending || role.isPending ? <p>Loading Airport access…</p>
-      : session.data && airport.data && OPERATIONS_REPORT_ROLES.some((allowed) => allowed === role.data?.role)
-        ? <ReportFilters key={airport.data.id} path={`/airports/${airport.data.id}/reports`} />
-        : <p>Sign in as Management, ATC, or Airport Admin for the active Airport to view operations reports.</p>}
+      : session.data && airport.data && (showOperations || showRevenue)
+        ? <ReportFilters key={`${airport.data.id}:${role.data?.role}`} path={`/airports/${airport.data.id}/reports`}
+          showOperations={showOperations} showRevenue={showRevenue} />
+        : <p>Sign in as Management, Finance, ATC, or Airport Admin for the active Airport to view reports.</p>}
   </main>;
 }
 
-function ReportFilters({ path }: { path: string }) {
-  const [kind, setKind] = useState<OperationsReportKind>("live-queue");
-  const [applied, setApplied] = useState({ kind: "live-queue", query: "", run: 0 });
+function ReportFilters({ path, showOperations, showRevenue }: { path: string; showOperations: boolean; showRevenue: boolean }) {
+  const initial = showOperations ? "live-queue" : "daily-revenue";
+  const [kind, setKind] = useState<ReportKind>(initial);
+  const [applied, setApplied] = useState<{ kind: ReportKind; query: string; run: number }>({ kind: initial, query: "", run: 0 });
   const [options, setOptions] = useState<ReportOptions>();
   const [optionError, setOptionError] = useState("");
   const [formError, setFormError] = useState("");
+  const revenuePath = `${path}/revenue`;
+  const optionsPath = showOperations ? path : revenuePath;
+  const daily = kind === "daily-revenue";
 
   useEffect(() => {
     let active = true;
-    api<ReportOptions>(`${path}/options`).then((result) => {
+    api<ReportOptions>(`${optionsPath}/options`).then((result) => {
       if (!active) return;
       if (result.ok) setOptions(result.data);
       else setOptionError(result.message);
     }).catch(() => { if (active) setOptionError("Could not load report filter options."); });
     return () => { active = false; };
-  }, [path]);
+  }, [optionsPath]);
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const value = (name: string) => String(fields.get(name) ?? "") || undefined;
     const filters = reportQuerySchema.safeParse({
-      from: value("from"), to: value("to"), operatorId: value("operatorId"),
+      from: value("from"), to: daily ? undefined : value("to"), operatorId: value("operatorId"),
       runwayId: kind === "live-queue" ? undefined : value("runwayId"),
     });
     if (!filters.success) {
@@ -69,15 +82,26 @@ function ReportFilters({ path }: { path: string }) {
     setApplied(({ run }) => ({ kind, query: query.toString(), run: run + 1 }));
   }
 
+  const groups = [
+    { label: "Operations", visible: showOperations, kinds: operationsReportKind.options },
+    { label: "Revenue", visible: showRevenue, kinds: revenueReportKind.options },
+  ].filter(({ visible }) => visible);
+  const reportPath = revenueReportKind.safeParse(applied.kind).success ? revenuePath : path;
+
   return <>
     <form onSubmit={apply} className={styles.filters}>
       <label>Report
-        <select value={kind} onChange={(event) => setKind(operationsReportKind.parse(event.currentTarget.value))}>
-          {operationsReportKind.options.map((option) => <option key={option} value={option}>{reportLabels[option]}</option>)}
+        <select value={kind} onChange={(event) => {
+          const selected = groups.flatMap(({ kinds }): ReportKind[] => kinds).find((option) => option === event.currentTarget.value);
+          if (selected) setKind(selected);
+        }}>
+          {groups.map(({ label, kinds }) => <optgroup key={label} label={label}>
+            {kinds.map((option) => <option key={option} value={option}>{reportLabels[option]}</option>)}
+          </optgroup>)}
         </select>
       </label>
-      <label>From Airport date <input name="from" type="date" /></label>
-      <label>To Airport date <input name="to" type="date" /></label>
+      <label>{daily ? "Airport date" : "From Airport date"}<input name="from" type="date" /></label>
+      {!daily && <label>To Airport date <input name="to" type="date" /></label>}
       <label>Operator
         <select name="operatorId" disabled={!options}>
           <option value="">All Operators</option>
@@ -95,7 +119,9 @@ function ReportFilters({ path }: { path: string }) {
     {optionError && <p role="alert">{optionError}</p>}
     {formError && <p role="alert">{formError}</p>}
     {kind === "live-queue" && <p>The live queue uses the request date. Waiting Movements have no assigned runway.</p>}
-    <ReportResults key={applied.run} path={`${path}/${applied.kind}`}
+    {daily && <p>Leave the date blank to report on today at the Airport.</p>}
+    {kind === "aircraft-billing" && <p>Dates filter Invoice, Credit Note and payment activity at the Airport.</p>}
+    <ReportResults key={applied.run} path={`${reportPath}/${applied.kind}`}
       query={applied.query} live={applied.kind === "live-queue"} />
   </>;
 }
