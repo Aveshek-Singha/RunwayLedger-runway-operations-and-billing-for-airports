@@ -77,11 +77,17 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     return signIn(app, financeEmail);
   }
 
-  async function recordInvoiceLanding(held = false) {
-    const { body: runway } = await configure("runways", { designator: "09/27", status: held ? "closed" : "open" }).expect(201);
+  async function recordInvoiceLanding(
+    held = false, flightNumber = "TST101", runwayDesignator = "09/27", overrides: object = {},
+  ) {
+    const { body: runway } = await configure("runways", {
+      designator: runwayDesignator, status: held ? "closed" : "open",
+    }).expect(201);
     await admin.put(`${airportPath()}/operating-hours`).set("Origin", ORIGIN)
       .send({ windows: [{ weekday: 1, opensAt: "08:00", closesAt: "09:00" }] }).expect(200);
-    const { body: arrival } = await requestLanding(held ? { priority: true, emergency: true } : {}).expect(201);
+    const { body: arrival } = await requestLanding({
+      ...(held ? { priority: true, emergency: true } : {}), ...overrides, flightNumber,
+    }).expect(201);
     if (held) {
       await atc.post(`${path()}/${arrival.id}/hold`).set("Origin", ORIGIN).send({ delayReason: "runway_closed" }).expect(200);
       await admin.patch(`${airportPath()}/runways/${runway.id}/status`).set("Origin", ORIGIN).send({ status: "open" }).expect(200);
@@ -246,6 +252,197 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
       manualLines: [{ id: line.id, removed: { reason: "Duplicate handling" } }],
     }]);
   }, 20000);
+
+  it("issues concurrent drafts with gap-free per-Airport Invoice numbers", async () => {
+    const finance = await invoiceFinance();
+    await configure("tariff-versions", {
+      effectiveFrom: "2030-01-01", approvedById: atcMember.userId,
+      rules: [{ chargeType: "Landing charge", basis: "flat", rateMinor: 10000 }],
+    }).expect(201);
+    const firstArrival = await recordInvoiceLanding();
+    const secondArrival = await recordInvoiceLanding(false, "TST102", "10/28");
+    const invoices = `${airportPath()}/invoices`;
+    const list = async () => (await finance.get(invoices).expect(200)).body;
+    await expect.poll(async () => (await list()).filter((invoice: { status: string }) => invoice.status === "draft").length,
+      { timeout: 10000 }).toBe(2);
+    const drafts = await list();
+    const byMovement = new Map(drafts.map((invoice: { movementId: string }) => [invoice.movementId, invoice]));
+    const first = byMovement.get(firstArrival.id) as { id: string };
+    const second = byMovement.get(secondArrival.id) as { id: string };
+
+    const issued = await Promise.all([first, second].map((invoice) =>
+      finance.post(`${invoices}/${invoice.id}/issue`).set("Origin", ORIGIN).expect(200)));
+
+    expect(issued.map(({ body }) => body.invoiceNumber).sort()).toEqual([1, 2]);
+    expect(issued.map(({ body }) => body.status)).toEqual(["issued", "issued"]);
+
+    const other = await createAirport(superAdmin);
+    const otherPath = `/airports/${other.id}`;
+    const otherAdminEmail = testEmail("other-numbering-admin");
+    await addAirportAdmin(superAdmin, other.id, otherAdminEmail);
+    const otherAdmin = await signIn(app, otherAdminEmail);
+    const configureOther = (resource: string, input: object) =>
+      otherAdmin.post(`${otherPath}/${resource}`).set("Origin", ORIGIN).send(input);
+    const otherAtcEmail = testEmail("other-numbering-atc");
+    const { body: otherAtcMember } = await configureOther("members", {
+      name: "Other ATC", email: otherAtcEmail, password: PASSWORD, role: "atc",
+    }).expect(201);
+    const otherAtc = await signIn(app, otherAtcEmail);
+    const { body: otherOperator } = await configureOther("operators", {
+      name: "Other Operator", icaoCode: "QAO", type: "domestic", billingContact: "other@example.test",
+    }).expect(201);
+    const { body: otherAircraft } = await configureOther("aircraft", {
+      registration: "TST-OTHER", aircraftTypeId, operatorId: otherOperator.id,
+    }).expect(201);
+    const { body: otherRunway } = await configureOther("runways", { designator: "09/27", status: "open" }).expect(201);
+    await configureOther("tariff-versions", {
+      effectiveFrom: "2030-01-01", approvedById: otherAtcMember.userId,
+      rules: [{ chargeType: "Landing charge", basis: "flat", rateMinor: 10000 }],
+    }).expect(201);
+    await otherAdmin.put(`${otherPath}/operating-hours`).set("Origin", ORIGIN)
+      .send({ windows: [{ weekday: 1, opensAt: "08:00", closesAt: "09:00" }] }).expect(200);
+    const { body: otherArrival } = await otherAtc.post(`${otherPath}/arrivals/request-landing`).set("Origin", ORIGIN)
+      .send({ flightNumber: "TST999", aircraftId: otherAircraft.id, operatorId: otherOperator.id,
+        route: "domestic", traffic: "passenger", passengers: 52 }).expect(201);
+    await otherAtc.post(`${otherPath}/arrivals/${otherArrival.id}/clear-to-land`).set("Origin", ORIGIN)
+      .send({ runwayId: otherRunway.id }).expect(200);
+    await otherAtc.post(`${otherPath}/arrivals/${otherArrival.id}/record-landing`).set("Origin", ORIGIN).expect(200);
+    const otherFinanceEmail = testEmail("other-numbering-finance");
+    await configureOther("members", {
+      name: "Other Finance", email: otherFinanceEmail, password: PASSWORD, role: "finance",
+    }).expect(201);
+    const otherFinance = await signIn(app, otherFinanceEmail);
+    const otherInvoices = `${otherPath}/invoices`;
+    await expect.poll(async () => (await otherFinance.get(otherInvoices).expect(200)).body[0]?.status,
+      { timeout: 10000 }).toBe("draft");
+    const [otherDraft] = (await otherFinance.get(otherInvoices).expect(200)).body;
+    const otherIssued = await otherFinance.post(`${otherInvoices}/${otherDraft.id}/issue`).set("Origin", ORIGIN).expect(200);
+    expect(otherIssued.body.invoiceNumber).toBe(1);
+  }, 25000);
+
+  it("requires an issue-date Exchange rate without consuming a number", async () => {
+    const finance = await invoiceFinance();
+    await admin.patch(`${airportPath()}/operators/${operator.id}`).set("Origin", ORIGIN)
+      .send({ billingCurrency: "USD" }).expect(200);
+    await configure("tariff-versions", {
+      effectiveFrom: "2030-01-01", approvedById: atcMember.userId,
+      rules: [{ chargeType: "Landing charge", basis: "flat", rateMinor: 10000 }],
+    }).expect(201);
+    const usdArrival = await recordInvoiceLanding();
+    const invoices = `${airportPath()}/invoices`;
+    const list = async () => (await finance.get(invoices).expect(200)).body;
+    await expect.poll(async () => (await list()).length, { timeout: 10000 }).toBe(1);
+    const [usdDraft] = await list();
+    const rejected = await finance.post(`${invoices}/${usdDraft.id}/issue`).set("Origin", ORIGIN).expect(409);
+    expect(rejected.body.message).toContain("No Exchange rate covers issue date");
+    expect(usdDraft).toMatchObject({ movementId: usdArrival.id, status: "pending_pricing" });
+
+    const { body: localOperator } = await configure("operators", {
+      name: "Local Operator", icaoCode: "QAL", type: "domestic", billingContact: "local@example.test",
+    }).expect(201);
+    const { body: localAircraft } = await configure("aircraft", {
+      registration: "TST-BDT", aircraftTypeId, operatorId: localOperator.id,
+    }).expect(201);
+    const bdtArrival = await recordInvoiceLanding(false, "TST102", "10/28", {
+      operatorId: localOperator.id, aircraftId: localAircraft.id,
+    });
+    await expect.poll(async () => (await list()).find((invoice: { movementId: string }) =>
+      invoice.movementId === bdtArrival.id)?.status, { timeout: 10000 }).toBe("draft");
+    const bdtDraft = (await list()).find((invoice: { movementId: string }) => invoice.movementId === bdtArrival.id);
+    const issued = await finance.post(`${invoices}/${bdtDraft.id}/issue`).set("Origin", ORIGIN).expect(200);
+    expect(issued.body).toMatchObject({ status: "issued", invoiceNumber: 1 });
+  }, 25000);
+
+  it("snapshots the issue-date Exchange rate, locks the Invoice and serves a detailed PDF", async () => {
+    const finance = await invoiceFinance();
+    await admin.patch(`${airportPath()}/operators/${operator.id}`).set("Origin", ORIGIN)
+      .send({ billingCurrency: "USD" }).expect(200);
+    const { body: tariff } = await configure("tariff-versions", {
+      effectiveFrom: "2030-01-01", approvedById: atcMember.userId,
+      rules: [{ chargeType: "Landing charge", basis: "flat", rateMinor: 20000 }],
+    }).expect(201);
+    await finance.post(`${airportPath()}/exchange-rates`).set("Origin", ORIGIN)
+      .send({ effectiveDate: "2000-01-01", bdtPerUsd: "100" }).expect(201);
+    const arrival = await recordInvoiceLanding();
+    const invoices = `${airportPath()}/invoices`;
+    const list = async () => (await finance.get(invoices).expect(200)).body;
+    await expect.poll(async () => (await list())[0]?.status, { timeout: 10000 }).toBe("draft");
+    const [draft] = await list();
+    const manual = await finance.post(`${invoices}/${draft.id}/manual-lines`).set("Origin", ORIGIN)
+      .send({ description: "Additional handling", rateMinor: 2000, reason: "Approved handling" }).expect(201);
+    await finance.post(`${airportPath()}/exchange-rates`).set("Origin", ORIGIN)
+      .send({ effectiveDate: "2000-01-01", bdtPerUsd: "125" }).expect(201);
+
+    await atc.post(`${invoices}/${draft.id}/issue`).set("Origin", ORIGIN).expect(403);
+    const { body: issued } = await finance.post(`${invoices}/${draft.id}/issue`).set("Origin", ORIGIN).expect(200);
+    expect(issued).toMatchObject({
+      id: draft.id, movementId: arrival.id, status: "issued", invoiceNumber: 1, currency: "USD",
+      mtowKg: 20000, tariffVersionId: tariff.id, bdtPerUsd: "125", exchangeRateEffectiveDate: "2000-01-01",
+      pricing: { lines: [{ type: "Landing charge", baseAmountMinor: 20000, amountMinor: 160 }],
+        subtotalMinor: 176, vatMinor: 26, totalMinor: 202 },
+      manualLines: [{ id: manual.body.id, amountMinor: 16 }],
+    });
+    expect(issued.issuedAt).toEqual(expect.any(String));
+    await finance.post(`${invoices}/${draft.id}/issue`).set("Origin", ORIGIN).expect(409);
+    await finance.post(`${invoices}/${draft.id}/reprice`).set("Origin", ORIGIN).expect(409);
+    await finance.post(`${invoices}/${draft.id}/manual-lines`).set("Origin", ORIGIN)
+      .send({ description: "Late change", rateMinor: 100, reason: "After issue" }).expect(409);
+    await finance.post(`${invoices}/${draft.id}/manual-lines/${manual.body.id}/remove`).set("Origin", ORIGIN)
+      .send({ reason: "After issue" }).expect(409);
+    await atc.get(`${invoices}/${draft.id}/pdf`).expect(403);
+    const otherAirport = await createAirport(superAdmin);
+    await finance.get(`/airports/${otherAirport.id}/invoices/${draft.id}/pdf`).expect(404);
+
+    const pdfResponse = await finance.get(`${invoices}/${draft.id}/pdf`).buffer(true).parse((response, callback) => {
+      const chunks: Buffer[] = [];
+      response.on("data", (chunk: Buffer) => chunks.push(chunk));
+      response.on("end", () => callback(null, Buffer.concat(chunks)));
+    }).expect(200);
+    const pdf = pdfResponse.body as Buffer;
+    expect(pdf.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    const pdfText = [...pdf.toString("latin1").matchAll(/<([0-9a-f]+)>/gi)]
+      .map(([, hex]) => Buffer.from(hex!, "hex").toString("latin1")).join("");
+    expect(pdfText).toContain("Additional handling");
+    expect(pdfText).toContain("VAT (15.00%)");
+    expect(pdfText).toContain("125 BDT per USD");
+    expect(pdfText).toContain("USD 2.02");
+    expect(pdfResponse.headers["content-disposition"]).toContain("invoice-1.pdf");
+  }, 25000);
+
+  it("filters Invoices by status, Operator and Airport-local date", async () => {
+    const finance = await invoiceFinance();
+    await configure("tariff-versions", {
+      effectiveFrom: "2030-01-01", approvedById: atcMember.userId,
+      rules: [{ chargeType: "Landing charge", basis: "flat", rateMinor: 10000 }],
+    }).expect(201);
+    const firstArrival = await recordInvoiceLanding();
+    const invoices = `${airportPath()}/invoices`;
+    const list = async () => (await finance.get(invoices).expect(200)).body;
+    await expect.poll(async () => (await list())[0]?.status, { timeout: 10000 }).toBe("draft");
+    const [firstDraft] = await list();
+    await finance.post(`${invoices}/${firstDraft.id}/issue`).set("Origin", ORIGIN).expect(200);
+
+    const { body: secondOperator } = await configure("operators", {
+      name: "Second Operator", icaoCode: "QAS", type: "domestic", billingContact: "second@example.test",
+    }).expect(201);
+    const { body: secondAircraft } = await configure("aircraft", {
+      registration: "TST-SECOND", aircraftTypeId, operatorId: secondOperator.id,
+    }).expect(201);
+    now = new Date("2030-01-14T02:00:00.000Z");
+    const secondArrival = await recordInvoiceLanding(false, "TST102", "10/28", {
+      operatorId: secondOperator.id, aircraftId: secondAircraft.id,
+    });
+    await expect.poll(async () => (await list()).find((invoice: { movementId: string }) =>
+      invoice.movementId === secondArrival.id)?.status, { timeout: 10000 }).toBe("draft");
+
+    expect(await finance.get(`${invoices}?status=issued`).then(({ body }) => body.map((invoice: { movementId: string }) =>
+      invoice.movementId))).toEqual([firstArrival.id]);
+    expect(await finance.get(`${invoices}?status=draft&operatorId=${secondOperator.id}&from=2030-01-14&to=2030-01-14`)
+      .then(({ body }) => body.map((invoice: { movementId: string }) => invoice.movementId))).toEqual([secondArrival.id]);
+    expect(await finance.get(`${invoices}?from=2030-01-07&to=2030-01-07`)
+      .then(({ body }) => body.map((invoice: { movementId: string }) => invoice.movementId))).toEqual([firstArrival.id]);
+    await finance.get(`${invoices}?from=2030-01-08&to=2030-01-07`).expect(400);
+  }, 25000);
 
   it("corrects a Movement detail with an ordered, attributable history", async () => {
     const { body: arrival } = await requestLanding().expect(201);

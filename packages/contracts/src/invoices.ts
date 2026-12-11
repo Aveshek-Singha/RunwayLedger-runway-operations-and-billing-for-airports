@@ -31,19 +31,34 @@ export type InvoiceManualLine = AddInvoiceLineInput & {
   removed?: { actorId: string; recordedAt: string; reason: string };
 };
 
-/** A draft Invoice for one Movement. Both Arrivals and Departures are billed. */
+export const invoiceListQuerySchema = z.strictObject({
+  status: z.enum(["pending_pricing", "draft", "issued"]).optional(),
+  operatorId: z.uuid().optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+}).refine(({ from, to }) => !from || !to || from <= to, {
+  message: "End date must be on or after start date.", path: ["to"],
+});
+export type InvoiceListQuery = z.infer<typeof invoiceListQuerySchema>;
+
+/** An Invoice list entry for one Movement. Both Arrivals and Departures are billed. */
 export type DraftInvoice = {
   id: string;
   movementId: string;
   happenedAt: string;
+  mtowKg: number;
   flightNumber: string;
+  operatorId: string;
   operatorName: string;
   /** Which way the Movement went, so Finance is not told an Arrival was a Departure. */
   direction: "arrival" | "departure";
   currency: "BDT" | "USD";
-  status: "draft" | "pending_pricing";
+  status: "draft" | "pending_pricing" | "issued";
   tariffVersionId: string | null;
   bdtPerUsd: string | null;
+  exchangeRateEffectiveDate: string | null;
+  invoiceNumber: number | null;
+  issuedAt: string | null;
   pricing: InvoicePricing | null;
   manualLines: (InvoiceManualLine & { amountMinor: number | null })[];
 };

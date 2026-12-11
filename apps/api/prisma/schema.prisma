@@ -405,23 +405,29 @@ model Movement {
 }
 
 model Invoice {
-  id                 String          @id @default(uuid())
-  airportId          String          @map("airport_id")
-  movementId         String          @map("movement_id")
-  happenedAt         DateTime        @map("happened_at")
-  currency           BillingCurrency
-  mtowKg             Float           @map("mtow_kg")
-  vatRateBasisPoints Int             @map("vat_rate_basis_points")
-  tariffVersionId    String?         @map("tariff_version_id")
-  bdtPerUsd          String?         @map("bdt_per_usd")
-  pricing            Json?
-  manualLines        Json            @default("[]") @map("manual_lines")
+  id                        String          @id @default(uuid())
+  airportId                 String          @map("airport_id")
+  movementId                String          @map("movement_id")
+  happenedAt                DateTime        @map("happened_at")
+  currency                  BillingCurrency
+  mtowKg                    Float           @map("mtow_kg")
+  vatRateBasisPoints        Int             @map("vat_rate_basis_points")
+  tariffVersionId           String?         @map("tariff_version_id")
+  bdtPerUsd                 String?         @map("bdt_per_usd")
+  exchangeRateEffectiveDate DateTime?       @map("exchange_rate_effective_date") @db.Date
+  pricing                   Json?
+  manualLines               Json            @default("[]") @map("manual_lines")
+  invoiceNumber             Int?            @map("invoice_number")
+  issuedAt                  DateTime?       @map("issued_at")
+  issuedById                String?         @map("issued_by_id")
+  issuedByName              String?         @map("issued_by_name")
 
-  movement Movement @relation(fields: [airportId, movementId], references: [airportId, id], onDelete: Restrict)
+  movement      Movement       @relation(fields: [airportId, movementId], references: [airportId, id], onDelete: Restrict)
   tariffVersion TariffVersion? @relation(fields: [airportId, tariffVersionId], references: [airportId, id], onDelete: Restrict)
 
   @@unique([airportId, movementId])
   @@unique([airportId, id])
+  @@unique([airportId, invoiceNumber])
   @@map("invoices")
 }
 
