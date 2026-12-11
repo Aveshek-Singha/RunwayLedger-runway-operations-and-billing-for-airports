@@ -6,20 +6,12 @@ import { type ReactNode } from "react";
 import { SUPER_ADMIN_ROLE } from "@runwayledger/contracts";
 import { AirportSwitcher, type AirportListState, AppShell, Button, type LinkComponent, SignedInUser, ToastProvider } from "@runwayledger/ui";
 import { authClient } from "@/lib/auth-client";
-import { navLinks } from "./nav-links";
+import { airportRoleLabels, navLinks } from "./nav-links";
 import styles from "./app-frame.module.css";
 
 const ShellLink: LinkComponent = ({ href, ...props }) => <Link href={href} {...props} />;
-const roleLabels: Record<string, string> = {
-  airport_admin: "Airport Admin",
-  atc: "ATC",
-  finance: "Finance",
-  management: "Management",
-};
-
 export function AppFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  if (pathname === "/") return children;
   if (pathname === "/sign-in") {
     return (
       <main id="main-content" className={styles.bare}>
@@ -76,7 +68,7 @@ function AirportFrame({ children, pathname, name, onSignOut }: { children: React
           {state.status === "error" && <Button onClick={() => void refetch()}>Retry</Button>}
         </>
       )}
-      user={<SignedInUser name={name} roleLabel={roleLabels[role]} onSignOut={onSignOut} />}
+      user={<SignedInUser name={name} roleLabel={airportRoleLabels[role]} onSignOut={onSignOut} />}
     >
       {children}
     </AppShell>
