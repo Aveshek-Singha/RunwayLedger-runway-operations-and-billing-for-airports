@@ -22,6 +22,8 @@ export function invoiceTotals(
   }
   const baseSubtotal = total(tariffPrice.lines.map((line) => line.baseAmountMinor));
   // Apply VAT to the full BDT subtotal, and convert each manual line individually.
+  // Only flat rates are priced here, so the Movement's direction does not affect the
+  // result and the direction is not needed.
   const combined = priceMovement({
     movement: {
       direction: "arrival", happenedAt: invoice.happenedAt, route: "domestic", traffic: "passenger",

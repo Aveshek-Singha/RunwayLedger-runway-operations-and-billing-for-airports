@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
-  addInvoiceLineSchema, type Airport, type DraftArrivalInvoice, type InvoicePricing, removeInvoiceLineSchema,
+  addInvoiceLineSchema, type Airport, type DraftInvoice, type InvoicePricing, removeInvoiceLineSchema,
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import styles from "./invoices.module.css";
+
+/** How each kind of Movement reads on an Invoice. */
+const directionLabels = { arrival: "Arrival", departure: "Departure" } as const;
 
 export default function InvoicesPage() {
   const session = authClient.useSession();
@@ -17,18 +20,18 @@ export default function InvoicesPage() {
   return (
     <main className={styles.page}>
       <Link href="/">Home</Link>
-      <h1>Arrival Invoices</h1>
+      <h1>Invoices</h1>
       {session.isPending || airport.isPending || role.isPending ? <p>Loading Airport access…</p>
         : session.data && airport.data && role.data?.role === "finance"
           ? <InvoiceList key={airport.data.id} airportId={airport.data.id} />
-          : <p>Sign in as Finance for the active Airport to view Arrival Invoices.</p>}
+          : <p>Sign in as Finance for the active Airport to view Invoices.</p>}
     </main>
   );
 }
 
 function InvoiceList({ airportId }: { airportId: string }) {
   const path = `/airports/${airportId}/invoices`;
-  const [rows, setRows] = useState<DraftArrivalInvoice[]>();
+  const [rows, setRows] = useState<DraftInvoice[]>();
   const [timezone, setTimezone] = useState("UTC");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,7 +40,7 @@ function InvoiceList({ airportId }: { airportId: string }) {
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
       const [invoices, airport] = await Promise.all([
-        api<DraftArrivalInvoice[]>(path), api<Airport>(`/airports/${airportId}`),
+        api<DraftInvoice[]>(path), api<Airport>(`/airports/${airportId}`),
       ]);
       if (!invoices.ok) throw new Error(invoices.message);
       if (!airport.ok) throw new Error(airport.message);
@@ -46,7 +49,7 @@ function InvoiceList({ airportId }: { airportId: string }) {
       setTimezone(airport.data.timezone);
       setError("");
     } catch (issue) {
-      if (!signal?.aborted) setError(issue instanceof Error ? issue.message : "Could not load Arrival Invoices.");
+      if (!signal?.aborted) setError(issue instanceof Error ? issue.message : "Could not load Invoices.");
     }
   }, [airportId, path]);
 
@@ -78,17 +81,18 @@ function InvoiceList({ airportId }: { airportId: string }) {
     <button type="button" disabled={busy} onClick={() => void refresh()}>Refresh Invoices</button>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {!rows && !error && <p>Loading Arrival Invoices…</p>}
-    {rows?.length === 0 && <p>No Arrival Invoices yet.</p>}
+    {!rows && !error && <p>Loading Invoices…</p>}
+    {rows?.length === 0 && <p>No Invoices yet.</p>}
     {rows?.map((invoice) => (
       <details className={styles.invoice} key={invoice.id}>
         <summary>
-          {invoice.flightNumber} · {invoice.operatorName} · {invoice.status === "draft" ? "Draft" : "Pending pricing"}
+          {invoice.flightNumber} · {invoice.operatorName} · {directionLabels[invoice.direction]} · {invoice.status === "draft" ? "Draft" : "Pending pricing"}
         </summary>
-        <p>Landed {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone })
-          .format(new Date(invoice.happenedAt))} ({timezone})</p>
+        <p>{invoice.direction === "departure" ? "Departed" : "Landed"}{" "}
+          {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone })
+            .format(new Date(invoice.happenedAt))} ({timezone})</p>
         {invoice.pricing ? <Draft invoice={invoice} pricing={invoice.pricing} busy={busy} command={command} />
-          : <p>Waiting for pricing. The landing is recorded.</p>}
+          : <p>Waiting for pricing. The {invoice.direction === "departure" ? "departure" : "landing"} is recorded.</p>}
       </details>
     ))}
   </>;
@@ -97,7 +101,7 @@ function InvoiceList({ airportId }: { airportId: string }) {
 type Command = (path: string, notice: string, body?: unknown) => Promise<boolean>;
 
 function Draft({ invoice, pricing, busy, command }: {
-  invoice: DraftArrivalInvoice;
+  invoice: DraftInvoice;
   pricing: InvoicePricing;
   busy: boolean;
   command: Command;

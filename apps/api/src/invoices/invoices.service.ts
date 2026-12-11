@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import {
-  type AddInvoiceLineInput, type DraftArrivalInvoice, type InvoiceManualLine,
+  type AddInvoiceLineInput, type DraftInvoice, type InvoiceManualLine,
   invoicePricingSchema, tariffRulesSchema,
 } from "@runwayledger/contracts";
 import { correctedMovementMeasures, movementHistory } from "../arrivals/movement-details";
 import { lockAirport } from "../arrivals/movement-locks";
+import { parkedEntries } from "../arrivals/stand-time";
 import { priceMovement } from "../pricing/pricing-engine";
-import { TenantDatabase } from "../tenancy";
+import { TenantDatabase, type TenantTransaction } from "../tenancy";
 import { invoiceTotals, manualLinesSchema } from "./invoice-totals";
 
 @Injectable()
@@ -56,17 +57,38 @@ export class InvoicesService {
       const { passengers, cargoKg } = correctedMovementMeasures(movement, movement.entries);
       const held = movement.entries.find((entry) => entry.state === "holding" && !entry.correctionField);
       const cleared = movement.entries.find((entry) => entry.state === "cleared_to_land" && !entry.correctionField);
+      // A departure's Parking starts when its paired Arrival reached a stand (#15). An
+      // unpaired departure has no stay to bill, so it carries departure charges only.
+      const parkingStartedAt = movement.direction === "departure"
+        ? await parkingStart(tx, airportId, movement.id)
+        : undefined;
       const pricing = priceMovement({
-        movement: {
-          direction: "arrival", happenedAt: invoice.happenedAt, route: movement.route,
-          priority: movement.priority, emergency: movement.emergency, mtowKg: invoice.mtowKg,
-          traffic: passengers === null ? "cargo" : "passenger", passengers: passengers ?? 0, cargoKg: cargoKg ?? 0,
-          holdingMinutes: held && cleared ? Math.max(0, cleared.occurredAt.getTime() - held.occurredAt.getTime()) / 60000 : 0,
-        },
+        movement: movement.direction === "departure"
+          ? {
+              direction: "departure", happenedAt: invoice.happenedAt, route: movement.route,
+              priority: movement.priority, emergency: movement.emergency, mtowKg: invoice.mtowKg,
+              traffic: passengers === null ? "cargo" : "passenger",
+              passengers: passengers ?? 0, cargoKg: cargoKg ?? 0,
+              parkingStartedAt,
+            }
+          : {
+              direction: "arrival", happenedAt: invoice.happenedAt, route: movement.route,
+              priority: movement.priority, emergency: movement.emergency, mtowKg: invoice.mtowKg,
+              traffic: passengers === null ? "cargo" : "passenger",
+              passengers: passengers ?? 0, cargoKg: cargoKg ?? 0,
+              holdingMinutes: held && cleared
+                ? Math.max(0, cleared.occurredAt.getTime() - held.occurredAt.getTime()) / 60000
+                : 0,
+            },
         airportTimeZone: timezone, rules: tariffRulesSchema.parse(tariff.rules), vatRateBps: invoice.vatRateBasisPoints,
         ...(rate ? { currency: "USD", bdtPerUsd: rate.bdtPerUsd } : { currency: "BDT" }),
       });
-      invoiceTotals({ ...invoice, bdtPerUsd: rate?.bdtPerUsd ?? null }, pricing, manualLinesSchema.parse(invoice.manualLines), timezone);
+      invoiceTotals(
+        { ...invoice, bdtPerUsd: rate?.bdtPerUsd ?? null },
+        pricing,
+        manualLinesSchema.parse(invoice.manualLines),
+        timezone,
+      );
       await tx.invoice.update({
         where: { airportId_id: { airportId, id } },
         data: { tariffVersionId: tariff.id, bdtPerUsd: rate?.bdtPerUsd ?? null, pricing },
@@ -111,23 +133,29 @@ export class InvoicesService {
     });
   }
 
-  list(airportId: string): Promise<DraftArrivalInvoice[]> {
+  list(airportId: string): Promise<DraftInvoice[]> {
     return this.database.run(airportId, async (tx) => {
       const rows = await tx.invoice.findMany({
         where: { airportId },
         orderBy: [{ happenedAt: "desc" }, { id: "asc" }],
         include: {
-          movement: { select: { flightNumber: true, operator: { select: { name: true } }, airport: { select: { timezone: true } } } },
+          movement: { select: { flightNumber: true, direction: true, operator: { select: { name: true } }, airport: { select: { timezone: true } } } },
         },
       });
       return rows.map((row) => {
         const { id, movementId, happenedAt, currency, movement, tariffVersionId, bdtPerUsd } = row;
         const totals = row.pricing
-          ? invoiceTotals(row, invoicePricingSchema.parse(row.pricing), manualLinesSchema.parse(row.manualLines), movement.airport.timezone)
+          ? invoiceTotals(
+              row,
+              invoicePricingSchema.parse(row.pricing),
+              manualLinesSchema.parse(row.manualLines),
+              movement.airport.timezone,
+            )
           : { pricing: null, manualLines: [] };
         return {
           id, movementId, happenedAt: happenedAt.toISOString(), currency,
           flightNumber: movement.flightNumber, operatorName: movement.operator.name,
+          direction: movement.direction,
           status: tariffVersionId ? "draft" : "pending_pricing", tariffVersionId, bdtPerUsd, ...totals,
         };
       });
@@ -141,4 +169,22 @@ function airportDay(at: Date, timeZone: string): Date {
   }).formatToParts(at);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value;
   return new Date(`${part("year")}-${part("month")}-${part("day")}T00:00:00.000Z`);
+}
+
+/**
+ * When a departure's Parking starts (#15): the moment its paired Arrival reached a stand.
+ * An unpaired departure never parked, so it has no Parking period to bill.
+ */
+async function parkingStart(tx: TenantTransaction, airportId: string, departureId: string): Promise<Date | undefined> {
+  const departure = await tx.movement.findFirst({
+    where: { airportId, id: departureId, direction: "departure" },
+    select: {
+      arrival: {
+        select: {
+          entries: { ...parkedEntries, select: { occurredAt: true } },
+        },
+      },
+    },
+  });
+  return departure?.arrival?.entries[0]?.occurredAt ?? undefined;
 }

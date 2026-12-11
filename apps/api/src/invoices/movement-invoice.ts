@@ -1,6 +1,17 @@
 import type { TenantTransaction } from "../tenancy";
 
-export async function recordPendingInvoice(tx: TenantTransaction, airportId: string, movementId: string, happenedAt: Date) {
+/**
+ * Records the pending Invoice for a completed Movement (#15). The Invoice starts out
+ * unpriced: the pricing job fills it in with the Tariff version in force at the Movement.
+ * One Invoice per Movement: the unique (airport_id, movement_id) index rejects a second
+ * Invoice for the same Movement.
+ */
+export async function recordPendingInvoice(
+  tx: TenantTransaction,
+  airportId: string,
+  movementId: string,
+  happenedAt: Date,
+) {
   const movement = await tx.movement.findUniqueOrThrow({
     where: { airportId_id: { airportId, id: movementId } },
     select: {
