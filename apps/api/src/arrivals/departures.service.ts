@@ -3,19 +3,20 @@ import {
   type Departure, type DepartureOperations, DEPARTURE_STATE_LABELS, type DepartureState, type RequestTakeoffInput, type WaitAtStandInput,
 } from "@runwayledger/contracts";
 import type { Prisma } from "../generated/prisma/client";
+import { InvoiceJobs } from "../invoices/invoice-jobs";
+import { recordPendingInvoice } from "../invoices/movement-invoice";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
 import { TenantDatabase, type TenantTransaction } from "../tenancy";
 import { LiveBoardSocket } from "./live-board-socket";
-import { entryDetails, locationDetails, movementDetails, movementHistory } from "./movement-details";
+import { correctedMovementMeasures, entryDetails, locationDetails, movementDetails, movementHistory } from "./movement-details";
 import { lockAirport } from "./movement-locks";
 import { requireAvailableRunway, runwayOptions } from "./runway-availability";
+import { parkedEntries as sharedParkedEntries } from "./stand-time";
 import { occupiedStands } from "./stand-occupancy";
 
 const parkedEntries = {
-  where: { state: "on_stand" },
+  ...sharedParkedEntries,
   select: { occurredAt: true, stand: locationDetails },
-  orderBy: { sequence: "desc" },
-  take: 1,
 } satisfies Prisma.MovementEntryFindManyArgs;
 const departureDetails = { ...movementDetails, arrivalId: true } satisfies Prisma.MovementSelect;
 const departureWithHistory = {
@@ -36,16 +37,19 @@ function minutesBetween(start: Date, end: Date): number {
 
 function toDeparture(movement: DepartureDetails, entries: EntryDetails[], parkedAt: Date | null, now: Date): Departure {
   const first = entries[0];
-  const latest = entries.at(-1);
+  const latest = [...entries].reverse().find((entry) => !entry.correctionField);
   if (!first || !latest || !isDepartureState(latest.state)) throw new Error("Invalid Departure Movement state");
   const firstWait = entries.find((entry) => entry.state === "waiting_at_stand");
   const clearance = entries.find((entry) => entry.state === "cleared_for_takeoff");
   const leftStandAt = latest.state === "departed" ? latest.occurredAt : now;
   return {
-    ...movement, requestedAt: first.occurredAt.toISOString(),
+    ...movement, ...correctedMovementMeasures(movement, entries), requestedAt: first.occurredAt.toISOString(),
     waitingMinutes: firstWait ? minutesBetween(firstWait.occurredAt, clearance?.occurredAt ?? now) : 0,
     timeOnStandMinutes: parkedAt ? minutesBetween(parkedAt, leftStandAt) : null,
-    latestEntry: { ...latest, state: latest.state, occurredAt: latest.occurredAt.toISOString() },
+    latestEntry: {
+      state: latest.state, sequence: latest.sequence, actorId: latest.actorId, occurredAt: latest.occurredAt.toISOString(),
+      runway: latest.runway, stand: latest.stand, delayReason: latest.delayReason,
+    },
   };
 }
 
@@ -55,6 +59,7 @@ export class DeparturesService {
     private readonly database: TenantDatabase,
     private readonly clock: ConfigurationClock,
     private readonly liveBoard: LiveBoardSocket,
+    private readonly invoiceJobs: InvoiceJobs,
   ) {}
 
   takeoffQueue(airportId: string): Promise<Departure[]> {
@@ -148,9 +153,13 @@ export class DeparturesService {
   }
 
   recordDeparture(airportId: string, movementId: string, actorId: string): Promise<Departure> {
-    return this.advance(airportId, movementId, actorId, ["cleared_for_takeoff"], async (_tx, _timezone, _at, previous) => ({
-      state: "departed", runwayId: previous.runway?.id,
-    }));
+    return this.advance(airportId, movementId, actorId, ["cleared_for_takeoff"],
+      async (tx, _timezone, occurredAt, previous) => {
+        // The departure is billed: exactly one draft Invoice per Movement (#15).
+        const invoice = await recordPendingInvoice(tx, airportId, movementId, occurredAt);
+        await this.invoiceJobs.enqueue(tx, { airportId, invoiceId: invoice.id });
+        return { state: "departed", runwayId: previous.runway?.id };
+      });
   }
 
   private advance(

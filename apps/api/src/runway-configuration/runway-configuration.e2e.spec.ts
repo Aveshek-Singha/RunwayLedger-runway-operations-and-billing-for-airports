@@ -2,6 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import type { Airport, AirportMember, Runway } from "@runwayledger/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaService } from "../prisma/prisma.service";
+import { refuseAuditEntry } from "../test/audit-refusal";
 import {
   addAirportAdmin,
   bootApp,
@@ -278,17 +279,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Runway configuration", () => {
 
   it("rolls back runway creation if Postgres refuses its audit entry", async () => {
     const prisma = app.get(PrismaService);
-    await prisma.$executeRaw`
-      ALTER TABLE audit_entries ADD CONSTRAINT test_refuse_runway_audit
-      CHECK (("after"->>'designator') IS DISTINCT FROM '07/25') NOT VALID
-    `;
+    const restore = await refuseAuditEntry(prisma, "test_refuse_runway_audit", "runway", "designator", "07/25");
     try {
       await admin.post(runwaysPath()).set("Origin", ORIGIN)
         .send({ designator: "07/25", status: "open" }).expect(500);
       const list = await admin.get(runwaysPath()).expect(200);
       expect(list.body).not.toContainEqual(expect.objectContaining({ designator: "07/25" }));
     } finally {
-      await prisma.$executeRaw`ALTER TABLE audit_entries DROP CONSTRAINT test_refuse_runway_audit`;
+      await restore();
     }
   });
 });

@@ -1,0 +1,63 @@
+.page {
+  max-width: 68rem;
+  margin: 2rem auto;
+  padding: 0 1rem 2rem;
+}
+
+.invoice {
+  margin-block: 1rem;
+  border: 1px solid #b5bcc5;
+  border-radius: 0.25rem;
+  padding: 1rem;
+}
+
+.invoice summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.invoice table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.invoice caption {
+  text-align: left;
+  margin-bottom: 0.4rem;
+}
+
+.invoice th,
+.invoice td {
+  border-bottom: 1px solid #b5bcc5;
+  padding: 0.4rem;
+  text-align: left;
+}
+
+.invoice fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.filters {
+  margin-block: 1rem;
+  border: 1px solid #b5bcc5;
+  padding: 0.75rem;
+}
+
+.invoice label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.page input,
+.page select,
+.page button {
+  min-height: 2.75rem;
+  font: inherit;
+}

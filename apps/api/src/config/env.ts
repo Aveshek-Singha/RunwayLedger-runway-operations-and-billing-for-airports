@@ -12,6 +12,12 @@ const envSchema = z.object({
   BETTER_AUTH_URL: z.url().optional(),
   /** Parent domain the web app and API share (ADR-0003), e.g. .example.com. Unset locally. */
   AUTH_COOKIE_DOMAIN: z.string().min(1).optional(),
+  UPSTASH_REDIS_REST_URL: z.url({ protocol: /^https?$/ }).optional(),
+  UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().nonnegative().default(0),
+}).refine((env) => Boolean(env.UPSTASH_REDIS_REST_URL) === Boolean(env.UPSTASH_REDIS_REST_TOKEN), {
+  message: "Set both UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.",
+  path: ["UPSTASH_REDIS_REST_URL"],
 });
 
 export type Env = z.infer<typeof envSchema>;

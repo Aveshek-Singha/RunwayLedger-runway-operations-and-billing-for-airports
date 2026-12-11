@@ -7,3 +7,8 @@ export * from "./exchange-rates";
 export * from "./arrivals";
 export * from "./live-board";
 export * from "./departures";
+export * from "./movement-history";
+export * from "./invoices";
+export * from "./credit-notes";
+export * from "./payments";
+export * from "./reports";

@@ -4,10 +4,12 @@ import {
   type RequestLandingInput,
 } from "@runwayledger/contracts";
 import type { Prisma } from "../generated/prisma/client";
+import { InvoiceJobs } from "../invoices/invoice-jobs";
+import { recordPendingInvoice } from "../invoices/movement-invoice";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
 import { TenantDatabase, type TenantTransaction } from "../tenancy";
 import { LiveBoardSocket } from "./live-board-socket";
-import { entryDetails, locationDetails, movementDetails, movementHistory } from "./movement-details";
+import { correctedMovementMeasures, entryDetails, locationDetails, movementDetails, movementHistory } from "./movement-details";
 import { lockAirport } from "./movement-locks";
 import { requireAvailableRunway, runwayOptions } from "./runway-availability";
 import { occupiedStands } from "./stand-occupancy";
@@ -22,16 +24,21 @@ function isArrivalState(state: string): state is ArrivalState {
 }
 
 function toArrival(movement: MovementDetails, entry: EntryDetails, history: EntryDetails[], now: Date): Arrival {
+  const latestState = [...history].reverse().find((step) => !step.correctionField) ?? entry;
   const firstHold = history.find((step) => step.state === "holding");
   const cleared = history.find((step) => step.state === "cleared_to_land");
   const elapsed = firstHold ? (cleared?.occurredAt ?? now).getTime() - firstHold.occurredAt.getTime() : 0;
-  const state = entry.state;
+  const state = latestState.state;
   if (!isArrivalState(state)) throw new Error("Invalid Arrival Movement state");
   return {
     ...movement,
+    ...correctedMovementMeasures(movement, history),
     holdingMinutes: Math.max(elapsed, 0) / 60_000,
     requestedAt: (history[0]?.occurredAt ?? entry.occurredAt).toISOString(),
-    latestEntry: { ...entry, state, occurredAt: entry.occurredAt.toISOString() },
+    latestEntry: {
+      state, sequence: latestState.sequence, actorId: latestState.actorId, occurredAt: latestState.occurredAt.toISOString(),
+      runway: latestState.runway, stand: latestState.stand, delayReason: latestState.delayReason,
+    },
   };
 }
 
@@ -41,6 +48,7 @@ export class ArrivalsService {
     private readonly database: TenantDatabase,
     private readonly clock: ConfigurationClock,
     private readonly liveBoard: LiveBoardSocket,
+    private readonly invoiceJobs: InvoiceJobs,
   ) {}
 
   list(airportId: string): Promise<Arrival[]> {
@@ -142,6 +150,8 @@ export class ArrivalsService {
         airportId, movementId, actorId, state: "landed", sequence: previous.sequence + 1,
         occurredAt: this.clock.now(), runwayId: previous.runway?.id,
       });
+      const invoice = await recordPendingInvoice(tx, airportId, movementId, entry.occurredAt);
+      await this.invoiceJobs.enqueue(tx, { airportId, invoiceId: invoice.id });
       return toArrival(movement, entry, [...entries, entry], entry.occurredAt);
     });
   }

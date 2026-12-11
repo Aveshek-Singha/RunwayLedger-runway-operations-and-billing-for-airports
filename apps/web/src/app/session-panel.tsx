@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AIRPORT_ADMIN_ROLE, isAirportRole, LIVE_BOARD_ROLES, SUPER_ADMIN_ROLE } from "@runwayledger/contracts";
+import { AIRPORT_ADMIN_ROLE, isAirportRole, LIVE_BOARD_ROLES, OPERATIONS_REPORT_ROLES, REVENUE_REPORT_ROLES, SUPER_ADMIN_ROLE } from "@runwayledger/contracts";
 import { authClient } from "@/lib/auth-client";
 import { AirportSwitcher } from "./airport-switcher";
 
@@ -56,6 +56,10 @@ function AirportSession() {
     <>
       <AirportSwitcher />
       {LIVE_BOARD_ROLES.some((allowed) => allowed === role) && <p><Link href="/arrivals">Live clearance board</Link></p>}
+      {isAirportRole(role) && <p><Link href="/movements">Movement history</Link></p>}
+      {[...OPERATIONS_REPORT_ROLES, ...REVENUE_REPORT_ROLES].some((allowed) => allowed === role) &&
+        <p><Link href="/reports">Reports</Link></p>}
+      {role === "finance" && <p><Link href="/invoices">Invoices</Link></p>}
       {activeRole?.role && (
         <p>
           <Link href="/configuration">Runways and operating hours</Link>

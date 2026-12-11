@@ -1,0 +1,78 @@
+.page {
+  max-width: 62rem;
+  margin: 2rem auto;
+  padding: 0 1rem 2rem;
+}
+
+.page label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.page input,
+.page select,
+.page button {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: 0.4rem 0.65rem;
+  font: inherit;
+}
+
+.selector {
+  max-width: 30rem;
+  margin: 1rem 0;
+}
+
+.movement,
+.correction,
+.history {
+  margin-top: 1rem;
+  border: 1px solid #b5bcc5;
+  border-radius: 0.25rem;
+  padding: 0.9rem;
+}
+
+.movement h2,
+.correction h2,
+.history h2,
+.movement p {
+  margin-top: 0;
+}
+
+.correction {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.correction h2 {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+
+.history ol {
+  display: grid;
+  gap: 0.4rem;
+  padding-left: 1.5rem;
+}
+
+.history li {
+  padding: 0.5rem;
+  border-bottom: 1px solid #d2d6dc;
+}
+
+.history li p {
+  margin: 0.25rem 0;
+  overflow-wrap: anywhere;
+}
+
+.history li p + p {
+  color: #535b66;
+  font-size: 0.9rem;
+}
+
+.error {
+  color: #9f1d25;
+}

@@ -318,6 +318,7 @@ model TariffVersion {
   usedAt         DateTime? @map("used_at")
 
   airport Organization @relation(fields: [airportId], references: [id], onDelete: Restrict)
+  invoices Invoice[]
 
   @@unique([airportId, effectiveFrom])
   @@unique([airportId, id])
@@ -343,6 +344,11 @@ model ExchangeRate {
 enum MovementDirection {
   arrival
   departure
+}
+
+enum MovementCorrectionField {
+  passengers
+  cargoKg    @map("cargo_kg")
 }
 
 enum MovementRoute {
@@ -388,6 +394,7 @@ model Movement {
   aircraft Aircraft        @relation(fields: [airportId, aircraftId], references: [airportId, id], onDelete: Restrict)
   operator Operator        @relation(fields: [airportId, operatorId], references: [airportId, id], onDelete: Restrict)
   entries  MovementEntry[]
+  invoice  Invoice?
   arrival  Movement?       @relation("PairedMovements", fields: [airportId, arrivalId], references: [airportId, id], onDelete: Restrict)
   pairedDeparture Movement? @relation("PairedMovements")
 
@@ -397,16 +404,83 @@ model Movement {
   @@map("movements")
 }
 
+model Invoice {
+  id                        String          @id @default(uuid())
+  airportId                 String          @map("airport_id")
+  movementId                String          @map("movement_id")
+  happenedAt                DateTime        @map("happened_at")
+  currency                  BillingCurrency
+  mtowKg                    Float           @map("mtow_kg")
+  vatRateBasisPoints        Int             @map("vat_rate_basis_points")
+  tariffVersionId           String?         @map("tariff_version_id")
+  bdtPerUsd                 String?         @map("bdt_per_usd")
+  exchangeRateEffectiveDate DateTime?       @map("exchange_rate_effective_date") @db.Date
+  pricing                   Json?
+  manualLines               Json            @default("[]") @map("manual_lines")
+  invoiceNumber             Int?            @map("invoice_number")
+  issuedAt                  DateTime?       @map("issued_at")
+  issuedById                String?         @map("issued_by_id")
+  issuedByName              String?         @map("issued_by_name")
+
+  movement      Movement       @relation(fields: [airportId, movementId], references: [airportId, id], onDelete: Restrict)
+  tariffVersion TariffVersion? @relation(fields: [airportId, tariffVersionId], references: [airportId, id], onDelete: Restrict)
+  creditNotes   CreditNote[]
+  payments      Payment[]
+
+  @@unique([airportId, movementId])
+  @@unique([airportId, id])
+  @@unique([airportId, invoiceNumber])
+  @@map("invoices")
+}
+
+model CreditNote {
+  id               String          @id @default(uuid())
+  airportId        String          @map("airport_id")
+  invoiceId        String          @map("invoice_id")
+  creditNoteNumber Int             @map("credit_note_number")
+  amountMinor      BigInt          @map("amount_minor")
+  lineKeys         String[]        @default([]) @map("line_keys")
+  reason           String
+  issuedAt         DateTime        @default(now()) @map("issued_at")
+  issuedById       String          @map("issued_by_id")
+
+  invoice Invoice @relation(fields: [airportId, invoiceId], references: [airportId, id], onDelete: Restrict)
+
+  @@unique([airportId, creditNoteNumber])
+  @@index([airportId, invoiceId])
+  @@map("credit_notes")
+}
+
+model Payment {
+  id           String   @id @default(uuid())
+  airportId    String   @map("airport_id")
+  invoiceId    String   @map("invoice_id")
+  amountMinor  BigInt   @map("amount_minor")
+  method       String
+  reference    String
+  recordedAt   DateTime @default(now()) @map("recorded_at")
+  recordedById String   @map("recorded_by_id")
+
+  invoice Invoice @relation(fields: [airportId, invoiceId], references: [airportId, id], onDelete: Restrict)
+
+  @@index([airportId, invoiceId])
+  @@map("payments")
+}
+
 model MovementEntry {
-  airportId   String        @map("airport_id")
-  movementId  String        @map("movement_id")
-  sequence    Int
-  state       MovementState
-  occurredAt  DateTime      @map("occurred_at")
-  actorId     String        @map("actor_id")
-  runwayId    String?       @map("runway_id")
-  standId     String?       @map("stand_id")
-  delayReason DelayReason?  @map("delay_reason")
+  airportId          String                   @map("airport_id")
+  movementId         String                   @map("movement_id")
+  sequence           Int
+  state              MovementState
+  occurredAt         DateTime                 @map("occurred_at")
+  actorId            String                   @map("actor_id")
+  runwayId           String?                  @map("runway_id")
+  standId            String?                  @map("stand_id")
+  delayReason        DelayReason?             @map("delay_reason")
+  correctionField    MovementCorrectionField? @map("correction_field")
+  correctionOldValue Json?                    @map("correction_old_value")
+  correctionNewValue Json?                    @map("correction_new_value")
+  correctionReason   String?                  @map("correction_reason")
 
   movement Movement @relation(fields: [airportId, movementId], references: [airportId, id], onDelete: Restrict)
   runway   Runway?  @relation(fields: [airportId, runwayId], references: [airportId, id], onDelete: Restrict)
