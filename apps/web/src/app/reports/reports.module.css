@@ -1,56 +1,39 @@
-.page {
-  max-width: 68rem;
-  margin: 2rem auto;
-  padding: 0 1rem 2rem;
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 1/3) · posture: committed · system: packages/ui/src/styles/index.css and design.md · v2.0.0 */
+
+.reportPicker {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-2xs);
+  inline-size: min(100%, 32rem);
+  min-inline-size: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
-.filters,
+.reportPicker select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--hit);
+  padding-inline: var(--space-xs);
+  border: var(--rule-bar) solid var(--color-rule);
+  border-radius: 0;
+  background: var(--color-paper-3);
+  color: var(--on-surface);
+  font: inherit;
+}
+
 .exports {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: 0.75rem 1rem;
-}
-
-.filters {
-  border: 1px solid #b5bcc5;
-  padding: 1rem;
-}
-
-.filters label {
-  display: grid;
-  gap: 0.25rem;
-  max-width: 100%;
-}
-
-.filters select {
-  max-width: 100%;
-}
-
-.exports {
-  list-style: none;
+  gap: var(--space-2xs) var(--space-md);
+  margin: 0;
   padding: 0;
+  list-style: none;
 }
 
-.table {
-  margin-block: 1rem;
-  overflow-x: auto;
-}
-
-.table table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.table caption {
-  text-align: left;
-  font-weight: bold;
-  margin-bottom: 0.4rem;
-}
-
-.table th,
-.table td {
-  border-bottom: 1px solid #b5bcc5;
-  padding: 0.5rem;
-  text-align: left;
+.exports a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  white-space: nowrap;
 }
