@@ -1,19 +1,20 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, StreamableFile } from "@nestjs/common";
 import {
   type AddInvoiceLineInput, type InvoiceListQuery, type RemoveInvoiceLineInput,
-  addInvoiceLineSchema, invoiceListQuerySchema, removeInvoiceLineSchema,
+  addInvoiceLineSchema, invoiceListQuerySchema, removeInvoiceLineSchema, type IssueCreditNoteInput, issueCreditNoteSchema,
 } from "@runwayledger/contracts";
 import { RequireAirportRoles } from "../airports/airport-role.guard";
 import { AuditActorId } from "../audit/audit-log";
 import { ZodBody } from "../common/zod-body.pipe";
 import { type ActiveAirport, AirportScoped, CurrentAirport } from "../tenancy";
 import { InvoicesService } from "./invoices.service";
+import { CreditNotesService } from "./credit-notes.service";
 
 @RequireAirportRoles("finance")
 @AirportScoped()
 @Controller("airports/:airportId/invoices")
 export class InvoicesController {
-  constructor(private readonly invoices: InvoicesService) {}
+  constructor(private readonly invoices: InvoicesService, private readonly creditNotes: CreditNotesService) {}
 
   @Get()
   list(
@@ -40,6 +41,27 @@ export class InvoicesController {
       type: "application/pdf",
       disposition: `attachment; filename="${file.fileName}"`,
     });
+  }
+
+  @Post(":id/credit-notes")
+  issueCreditNote(
+    @CurrentAirport() airport: ActiveAirport, @Param("id") id: string, @AuditActorId() actorId: string,
+    @Body(new ZodBody(issueCreditNoteSchema)) input: IssueCreditNoteInput,
+  ) {
+    return this.creditNotes.issue(airport.id, id, actorId, input);
+  }
+
+  @Get(":id/credit-notes")
+  listCreditNotes(@CurrentAirport() airport: ActiveAirport, @Param("id") id: string) {
+    return this.creditNotes.list(airport.id, id);
+  }
+
+  @Get(":id/credit-notes/:noteId/pdf")
+  async creditNotePdf(
+    @CurrentAirport() airport: ActiveAirport, @Param("id") id: string, @Param("noteId") noteId: string,
+  ) {
+    const { fileName, bytes } = await this.creditNotes.pdf(airport.id, id, noteId);
+    return new StreamableFile(bytes, { type: "application/pdf", disposition: `attachment; filename="${fileName}"` });
   }
 
   @Post(":id/reprice")

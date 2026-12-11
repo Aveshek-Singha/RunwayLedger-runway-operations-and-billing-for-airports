@@ -20,13 +20,7 @@ export async function renderInvoicePdf(invoice: IssuedInvoicePdf): Promise<Buffe
     throw new Error("Only issued Invoices can be rendered");
   }
 
-  const document = new PDFDocument({ size: "A4", margin: 48, compress: false });
-  const chunks: Buffer[] = [];
-  const bytes = new Promise<Buffer>((resolve, reject) => {
-    document.on("data", (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
-    document.on("end", () => resolve(Buffer.concat(chunks)));
-    document.on("error", reject);
-  });
+  const { document, bytes } = openBillingPdf();
 
   document.font("Helvetica-Bold").fontSize(20).text("RunwayLedger");
   document.font("Helvetica-Bold").fontSize(16).text(`Invoice ${invoice.invoiceNumber}`, { align: "right" });
@@ -114,14 +108,25 @@ function totalLine(document: PDFKit.PDFDocument, labelText: string, amount: stri
   document.moveDown(0.35);
 }
 
-function formatMoney(minor: number, currency: "BDT" | "USD"): string {
+export function openBillingPdf() {
+  const document = new PDFDocument({ size: "A4", margin: 48, compress: false });
+  const chunks: Buffer[] = [];
+  const bytes = new Promise<Buffer>((resolve, reject) => {
+    document.on("data", (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+    document.on("end", () => resolve(Buffer.concat(chunks)));
+    document.on("error", reject);
+  });
+  return { document, bytes };
+}
+
+export function formatMoney(minor: number, currency: "BDT" | "USD"): string {
   const absolute = Math.abs(minor);
   const major = Math.floor(absolute / 100);
   const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(major);
   return `${minor < 0 ? "-" : ""}${currency} ${grouped}.${String(absolute % 100).padStart(2, "0")}`;
 }
 
-function dateTime(value: string, timeZone: string): string {
+export function dateTime(value: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     dateStyle: "medium", timeStyle: "short", timeZone,
   }).format(new Date(value));
