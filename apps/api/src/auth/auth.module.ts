@@ -1,6 +1,7 @@
 import { Global, Module } from "@nestjs/common";
 import { AuthModule as BetterAuthModule } from "@thallesp/nestjs-better-auth";
 import { loadEnv } from "../config/env";
+import { demoRateLimiter } from "../demo/demo-rate-limit";
 import { PrismaService } from "../prisma/prisma.service";
 import { createAuth } from "./auth";
 
@@ -16,7 +17,10 @@ import { createAuth } from "./auth";
   imports: [
     BetterAuthModule.forRootAsync({
       inject: [PrismaService],
-      useFactory: (prisma: PrismaService) => ({ auth: createAuth(prisma, loadEnv()) }),
+      useFactory: (prisma: PrismaService) => {
+        const env = loadEnv();
+        return { auth: createAuth(prisma, env), middleware: demoRateLimiter(env).signIn };
+      },
     }),
   ],
   exports: [BetterAuthModule],
