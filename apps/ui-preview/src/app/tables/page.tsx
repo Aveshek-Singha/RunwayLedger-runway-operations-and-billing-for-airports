@@ -79,6 +79,7 @@ export default function TablesPage() {
   const [sort, setSort] = useState<SortState>({ key: "chargeType", direction: "ascending" });
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState(0);
+  const [filterReset, setFilterReset] = useState(0);
   const sorted = useMemo(() => sortRules(tariffVersion.rules, sort), [sort]);
   const pageCount = Math.ceil(sorted.length / PAGE_SIZE);
   const pageRows = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -95,11 +96,14 @@ export default function TablesPage() {
             label="Filter Invoices"
             activeCount={filters}
             onApply={(data) => setFilters([...data.values()].filter((value) => String(value) !== "").length)}
-            onClear={() => setFilters(0)}
+            onClear={() => {
+              setFilters(0);
+              setFilterReset((reset) => reset + 1);
+            }}
           >
-            <SelectField label="Operator" name="operator" placeholder="Every Operator" options={operators.map((operator) => ({ value: operator.id, label: operator.name }))} />
-            <TextField label="From" name="from" type="date" />
-            <TextField label="To" name="to" type="date" />
+            <SelectField key={`operator-${filterReset}`} label="Operator" name="operator" placeholder="Every Operator" options={operators.map((operator) => ({ value: operator.id, label: operator.name }))} />
+            <TextField key={`from-${filterReset}`} label="From" name="from" type="date" />
+            <TextField key={`to-${filterReset}`} label="To" name="to" type="date" />
           </FilterBar>
         </State>
       </Specimen>

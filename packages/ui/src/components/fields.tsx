@@ -182,27 +182,37 @@ export type DateTimeFieldProps = FieldFrame & {
 /** A date and time entered and shown in the Airport's time zone, stored as UTC. */
 export function DateTimeField({ label, hint, error, id, name, timeZone, value, onChange, required, disabled, className }: DateTimeFieldProps) {
   const { fieldId, helperId } = useFieldIds(id);
+  const [invalid, setInvalid] = useState<{ wall: string; timeZone: string }>();
+  const invalidWall = !value && invalid?.timeZone === timeZone ? invalid.wall : undefined;
+  const invalidMessage = invalidWall ? "This date and time does not exist in the Airport's time zone." : "";
+  const shownError = error || invalidMessage;
   const zone = `${timeZone} time (${timeZoneOffsetLabel(timeZone, value ?? new Date())}).`;
   // The native picker orders day and month by the browser's locale, so a set value is echoed unambiguously.
   const reading = value ? `Reads as ${formatAirportTime(value, timeZone, "datetime")}, ${zone}` : zone;
   return (
     <div className={cx(styles.field, className)}>
       <Label htmlFor={fieldId} label={label} required={required} />
-      <div className={styles.control} data-invalid={Boolean(error)} data-disabled={disabled}>
+      <div className={styles.control} data-invalid={Boolean(shownError)} data-disabled={disabled}>
         <input
           id={fieldId}
           type="datetime-local"
-          value={value ? toAirportWallTime(value, timeZone) : ""}
+          value={invalidWall ?? (value ? toAirportWallTime(value, timeZone) : "")}
           required={required}
           disabled={disabled}
           className={styles.input}
-          aria-invalid={error ? true : undefined}
+          aria-invalid={shownError ? true : undefined}
           aria-describedby={helperId}
-          onChange={(event) => onChange(fromAirportWallTime(event.target.value, timeZone))}
+          ref={(input) => { input?.setCustomValidity(invalidMessage); }}
+          onChange={(event) => {
+            const wall = event.currentTarget.value;
+            const instant = fromAirportWallTime(wall, timeZone);
+            setInvalid(wall && !instant ? { wall, timeZone } : undefined);
+            onChange(instant);
+          }}
         />
       </div>
       {name && <input type="hidden" name={name} value={value ?? ""} />}
-      <Helper id={helperId} error={error} hint={hint ?? <span className={styles.zone}>{reading}</span>} />
+      <Helper id={helperId} error={shownError} hint={hint ?? <span className={styles.zone}>{reading}</span>} />
     </div>
   );
 }

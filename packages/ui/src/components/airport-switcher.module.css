@@ -23,7 +23,7 @@
   appearance: none;
   inline-size: 100%;
   max-inline-size: 16rem;
-  min-block-size: var(--control-h-s);
+  min-block-size: var(--hit);
   padding: 0 var(--space-xl) 0 var(--space-sm);
   border: var(--rule-bar) solid var(--color-paper);
   border-radius: var(--radius-card);
