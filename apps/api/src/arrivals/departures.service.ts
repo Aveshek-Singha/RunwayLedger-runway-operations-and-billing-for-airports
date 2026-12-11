@@ -11,13 +11,12 @@ import { LiveBoardSocket } from "./live-board-socket";
 import { correctedMovementMeasures, entryDetails, locationDetails, movementDetails, movementHistory } from "./movement-details";
 import { lockAirport } from "./movement-locks";
 import { requireAvailableRunway, runwayOptions } from "./runway-availability";
+import { parkedEntries as sharedParkedEntries } from "./stand-time";
 import { occupiedStands } from "./stand-occupancy";
 
 const parkedEntries = {
-  where: { state: "on_stand", correctionField: null },
+  ...sharedParkedEntries,
   select: { occurredAt: true, stand: locationDetails },
-  orderBy: { sequence: "desc" },
-  take: 1,
 } satisfies Prisma.MovementEntryFindManyArgs;
 const departureDetails = { ...movementDetails, arrivalId: true } satisfies Prisma.MovementSelect;
 const departureWithHistory = {

@@ -3,13 +3,15 @@ import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { NotFoundException } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { InvoicesService } from "./invoices.service";
 import { InvoiceJobs } from "./invoice-jobs";
+import { INVOICE_PRICING_QUEUE } from "./pricing-queue";
 import { isPermanentPricingFailure } from "./pricing-failures";
 import { PrismaService } from "../prisma/prisma.service";
 import { TenantDatabase } from "../tenancy";
 import { bootApp } from "../test/http";
 
-const QUEUE = "price-arrival-invoice";
+const QUEUE = INVOICE_PRICING_QUEUE;
 
 type JobRow = {
   id: string;
@@ -22,18 +24,36 @@ type JobRow = {
  * The pricing queue must not be held hostage by work that can never succeed. A job
  * whose Airport or Invoice has been deleted is finished work, not a failure: retrying
  * it forever occupies the worker and starves valid pricing work queued behind it.
+ *
+ * These rules are pure, so they are checked without a database.
  */
-describe("Invoice pricing jobs", () => {
+describe("Permanent pricing failures", () => {
+  it("treats a missing Airport as finished work, not a retryable failure", () => {
+    expect(isPermanentPricingFailure(new NotFoundException("Airport not found"))).toBe(true);
+  });
+
+  it("treats a missing Invoice as finished work, not a retryable failure", () => {
+    expect(isPermanentPricingFailure(new NotFoundException("Invoice not found at this Airport"))).toBe(true);
+  });
+
+  it("treats any other failure as retryable", () => {
+    expect(isPermanentPricingFailure(new Error("database is unavailable"))).toBe(false);
+  });
+});
+
+describe.skipIf(!process.env.DATABASE_URL)("Invoice pricing jobs", () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let database: TenantDatabase;
   let jobs: InvoiceJobs;
+  let invoices: InvoicesService;
 
   beforeAll(async () => {
     app = await bootApp();
     prisma = app.get(PrismaService);
     database = app.get(TenantDatabase);
     jobs = app.get(InvoiceJobs);
+    invoices = app.get(InvoicesService);
   });
 
   afterAll(async () => {
@@ -50,14 +70,6 @@ describe("Invoice pricing jobs", () => {
     `;
   }
 
-  it("treats a missing Airport as finished work, not a retryable failure", () => {
-    expect(isPermanentPricingFailure(new NotFoundException("Airport not found"))).toBe(true);
-  });
-
-  it("treats any other failure as retryable", () => {
-    expect(isPermanentPricingFailure(new Error("database is unavailable"))).toBe(false);
-  });
-
   it("completes a job for a deleted Airport without retrying it", async () => {
     const airportId = randomUUID();
     await database.run(airportId, (tx) => jobs.enqueue(tx, { airportId, invoiceId: randomUUID() }));
@@ -70,5 +82,45 @@ describe("Invoice pricing jobs", () => {
     const [row] = await jobsFor(airportId);
     // The job finished on its first attempt: it never occupied a retry slot.
     expect(row?.retry_count).toBe(0);
+  }, 30000);
+
+  it("prices a valid Invoice even when an earlier job in the same batch fails", async () => {
+    const airportId = randomUUID();
+    const failingInvoiceId = randomUUID();
+    const validInvoiceId = randomUUID();
+
+    // The failing job is queued first, so it is ahead of the valid one in the batch.
+    await database.run(airportId, (tx) => jobs.enqueue(tx, { airportId, invoiceId: failingInvoiceId }));
+    await database.run(airportId, (tx) => jobs.enqueue(tx, { airportId, invoiceId: validInvoiceId }));
+
+    const original = invoices.pricePending.bind(invoices);
+    invoices.pricePending = async (id: string, invoiceId: string) => {
+      if (invoiceId === failingInvoiceId) throw new Error("pricing blew up");
+      return original(id, invoiceId);
+    };
+    try {
+      // The failing job goes back to the queue for a retry. The point of the case is
+      // that it takes only its own attempt: the healthy job beside it is untouched.
+      await expect.poll(async () => {
+        const rows = await jobsFor(airportId);
+        const failed = rows.find((row) => row.data.invoiceId === failingInvoiceId);
+        return failed?.state ?? "pending";
+      }, { timeout: 15000, interval: 100 }).toBe("retry");
+
+      // The healthy Invoice behind it is priced, and its job is not retried.
+      await expect.poll(async () => {
+        const rows = await jobsFor(airportId);
+        const valid = rows.find((row) => row.data.invoiceId === validInvoiceId);
+        return valid?.state ?? "pending";
+      }, { timeout: 15000, interval: 100 }).toBe("completed");
+    } finally {
+      invoices.pricePending = original;
+    }
+
+    const rows = await jobsFor(airportId);
+    const valid = rows.find((row) => row.data.invoiceId === validInvoiceId);
+    // The healthy job never consumed a retry slot, even though it shared a batch
+    // with a failing one.
+    expect(valid?.retry_count).toBe(0);
   }, 30000);
 });

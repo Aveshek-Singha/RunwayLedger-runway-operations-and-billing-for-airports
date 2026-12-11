@@ -4,10 +4,13 @@ import type { PrismaService } from "../prisma/prisma.service";
  * A BEFORE INSERT trigger that refuses one audit entry, so a test can prove that a
  * write rolls back when its audit entry cannot be written.
  *
- * A CHECK constraint would need `ALTER TABLE`, which takes an ACCESS EXCLUSIVE lock on
- * the whole table. Two spec files that do that at once block each other's requests
- * until they time out. A trigger takes only a SHARE ROW EXCLUSIVE lock, which ordinary
- * writes do not block, so parallel spec files stay independent.
+ * The refusal is scoped to one resource type and one value, so a trigger in one spec
+ * file never rejects another file's audit entry.
+ *
+ * Creating the trigger still takes a SHARE ROW EXCLUSIVE lock on `audit_entries`,
+ * which conflicts with the ROW EXCLUSIVE lock ordinary writes take, so a write in
+ * another spec file can briefly wait for it. The test timeout has to allow for that;
+ * see the `testTimeout` in `apps/api/vitest.config.mts`.
  */
 export async function refuseAuditEntry(
   prisma: PrismaService,

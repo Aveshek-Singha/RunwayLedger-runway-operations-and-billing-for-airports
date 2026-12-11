@@ -13,5 +13,9 @@ export default defineConfig({
     // several Airport roles and reads their audit logs makes dozens of round trips,
     // which does not fit in Vitest's 5 second default once the suites run in parallel.
     testTimeout: 30000,
+    // The pricing worker reads a queue of its own. A dev server running against the
+    // same database would otherwise take the test's jobs, settle them under its own
+    // code, and leave the test unable to tell which worker priced an Invoice.
+    env: { INVOICE_PRICING_QUEUE: "price-invoice-test" },
   },
 });

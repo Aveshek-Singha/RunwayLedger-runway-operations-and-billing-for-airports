@@ -1,7 +1,9 @@
 import type { INestApplication } from "@nestjs/common";
-import type { Aircraft, Airport, AirportMember, DraftArrivalInvoice, Operator } from "@runwayledger/contracts";
+import type { Aircraft, Airport, AirportMember, DraftInvoice, Operator } from "@runwayledger/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { InvoiceJobs } from "./invoice-jobs";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
+import { TenantDatabase } from "../tenancy";
 import {
   addAirportAdmin, type Agent, bootApp, createAirport, ORIGIN, PASSWORD, signIn, signInAsNewSuperAdmin, testEmail,
 } from "../test/http";
@@ -21,6 +23,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
   let operator: Operator;
   let aircraft: Aircraft;
   let now: Date;
+  let invoiceJobs: InvoiceJobs;
+  let database: TenantDatabase;
 
   const airportPath = () => `/airports/${airport.id}`;
   const arrivalsPath = () => `${airportPath()}/arrivals`;
@@ -32,6 +36,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
 
   beforeAll(async () => {
     app = await bootApp([], (builder) => builder.overrideProvider(ConfigurationClock).useValue({ now: () => now }));
+    invoiceJobs = app.get(InvoiceJobs);
+    database = app.get(TenantDatabase);
     superAdmin = await signInAsNewSuperAdmin(app);
     const response = await superAdmin.post("/aircraft-types").set("Origin", ORIGIN)
       .send({ icaoCode: "QARW", category: "Test aircraft", mtowKg: 20000, seats: 80 }).expect(201);
@@ -102,19 +108,19 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
    * is filled in by a background job, so the Invoice count alone does not mean the
    * Invoice is a draft yet.
    */
-  async function pricedInvoices(money: Agent, expected: number): Promise<DraftArrivalInvoice[]> {
+  async function pricedInvoices(money: Agent, expected: number): Promise<DraftInvoice[]> {
     await expect.poll(
       async () => {
-        const list = (await money.get(invoicesPath()).expect(200)).body as DraftArrivalInvoice[];
+        const list = (await money.get(invoicesPath()).expect(200)).body as DraftInvoice[];
         return list.filter((invoice) => invoice.pricing !== null && invoice.status === "draft").length;
       },
       { timeout: 15000, interval: 100 },
     ).toBe(expected);
-    return (await money.get(invoicesPath()).expect(200)).body as DraftArrivalInvoice[];
+    return (await money.get(invoicesPath()).expect(200)).body as DraftInvoice[];
   }
 
   /** The draft Invoice for one Movement, failing the test when it is missing. */
-  function draftFor(list: DraftArrivalInvoice[], movementId: string): DraftArrivalInvoice {
+  function draftFor(list: DraftInvoice[], movementId: string): DraftInvoice {
     const draft = list.find((invoice) => invoice.movementId === movementId);
     if (!draft) throw new Error(`No Invoice for Movement ${movementId}`);
     return draft;
@@ -155,6 +161,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
     const draft = draftFor(list, departure.id);
     expect(draft).toMatchObject({
       movementId: departure.id, status: "draft", currency: "BDT",
+      // Finance is told which way the Movement went, not just that one happened.
+      direction: "departure",
       pricing: {
         lines: [
           { type: "Stand charge", basis: "perHour", quantity: 2, amountMinor: 2000 },
@@ -219,22 +227,38 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
     const { runway, stand } = await setupInfrastructure();
     await configure("tariff-versions", {
       effectiveFrom: "2030-01-01", approvedById: atcMember.userId,
-      rules: [{ chargeType: "Departure charge", basis: "flat", rateMinor: 2000, conditions: { direction: "departure" } }],
+      rules: [
+        { chargeType: "Stand charge", basis: "perHour", time: "parking", rateMinor: 1000 },
+        { chargeType: "Departure charge", basis: "flat", rateMinor: 2000, conditions: { direction: "departure" } },
+      ],
     }).expect(201);
     const arrival = await landAndPark(stand.id, runway.id);
+    // The replacement starts on the local day the aircraft departs, so the Arrival
+    // and the Departure fall under different Tariff versions.
     await configure("tariff-versions", {
-      effectiveFrom: "2030-01-07", approvedById: atcMember.userId,
-      rules: [{ chargeType: "Departure charge", basis: "flat", rateMinor: 9000, conditions: { direction: "departure" } }],
+      effectiveFrom: "2030-01-08", approvedById: atcMember.userId,
+      rules: [
+        { chargeType: "Stand charge", basis: "perHour", time: "parking", rateMinor: 9000 },
+        { chargeType: "Departure charge", basis: "flat", rateMinor: 9000, conditions: { direction: "departure" } },
+      ],
     }).expect(201);
 
-    now = new Date("2030-01-08T03:00:00.000Z"); // The next local day: the later version applies.
+    now = new Date("2030-01-08T03:00:00.000Z"); // 09:00 local on the 8th: the later version applies.
     const departure = await takeoff(stand.id, runway.id, arrival.id);
 
     const list = await pricedInvoices(money, 2);
     const draft = draftFor(list, departure.id);
+    // The departure is priced by the version in force when it departed, so it carries
+    // the later version's rates and not the ones the Arrival was billed under.
     expect(draft.pricing?.lines).toEqual([
+      { type: "Stand charge", basis: "perHour", quantity: 25, rate: { minorUnitsBdt: 9000 }, baseAmountMinor: 225000, amountMinor: 225000 },
       { type: "Departure charge", basis: "flat", quantity: 1, rate: { minorUnitsBdt: 9000 }, baseAmountMinor: 9000, amountMinor: 9000 },
     ]);
+
+    // The Arrival keeps the version that was in force when it arrived, so the two
+    // drafts are priced by different versions.
+    const arrivalDraft = draftFor(list, arrival.id);
+    expect(arrivalDraft.tariffVersionId).not.toBe(draft.tariffVersionId);
   }, 30000);
 
   it("keeps Arrival billing working and bills each Movement once", async () => {
@@ -254,6 +278,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
     const list = await pricedInvoices(money, 2);
     const arrivalDraft = draftFor(list, arrival.id);
     const departureDraft = draftFor(list, departure.id);
+    expect(arrivalDraft.direction).toBe("arrival");
+    expect(departureDraft.direction).toBe("departure");
     expect(arrivalDraft.pricing?.lines).toEqual([
       { type: "Landing charge", basis: "per1000KgMtow", quantity: 20, rate: { minorUnitsBdt: 1000 }, baseAmountMinor: 20000, amountMinor: 20000 },
     ]);
@@ -276,5 +302,30 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
 
     const list = await pricedInvoices(money, 1);
     expect(list.filter((invoice: { movementId: string }) => invoice.movementId === departure.id)).toHaveLength(1);
+  }, 30000);
+
+  it("prices the same Invoice once when the pricing job is replayed", async () => {
+    const money = await finance();
+    const { runway, stand } = await setupInfrastructure();
+    await configure("tariff-versions", {
+      effectiveFrom: "2030-01-01", approvedById: atcMember.userId,
+      rules: [{ chargeType: "Departure charge", basis: "flat", rateMinor: 2000, conditions: { direction: "departure" } }],
+    }).expect(201);
+
+    const departure = await takeoff(stand.id, runway.id);
+    const list = await pricedInvoices(money, 1);
+    const draft = draftFor(list, departure.id);
+    expect(draft.pricing?.totalMinor).toBe(2300);
+
+    // Replay the pricing job for the Invoice that is already priced.
+    await database.run(airport.id, (tx) =>
+      invoiceJobs.enqueue(tx, { airportId: airport.id, invoiceId: draft.id }));
+
+    // Give the replayed job time to run, then confirm the Invoice was not priced twice.
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const after = (await money.get(invoicesPath()).expect(200)).body as DraftInvoice[];
+    const priced = after.filter((invoice) => invoice.movementId === departure.id);
+    expect(priced).toHaveLength(1);
+    expect(priced[0]?.pricing?.totalMinor).toBe(2300);
   }, 30000);
 });

@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import {
-  type AddInvoiceLineInput, type DraftArrivalInvoice, type InvoiceManualLine,
+  type AddInvoiceLineInput, type DraftInvoice, type InvoiceManualLine,
   invoicePricingSchema, tariffRulesSchema,
 } from "@runwayledger/contracts";
 import { correctedMovementMeasures, movementHistory } from "../arrivals/movement-details";
 import { lockAirport } from "../arrivals/movement-locks";
+import { parkedEntries } from "../arrivals/stand-time";
 import { priceMovement } from "../pricing/pricing-engine";
 import { TenantDatabase, type TenantTransaction } from "../tenancy";
 import { invoiceTotals, manualLinesSchema } from "./invoice-totals";
@@ -87,7 +88,6 @@ export class InvoicesService {
         pricing,
         manualLinesSchema.parse(invoice.manualLines),
         timezone,
-        movement.direction,
       );
       await tx.invoice.update({
         where: { airportId_id: { airportId, id } },
@@ -119,15 +119,12 @@ export class InvoicesService {
     return this.database.run(airportId, async (tx) => {
       const { timezone } = await lockAirport(tx, airportId);
       const where = { airportId_id: { airportId, id } };
-      const invoice = await tx.invoice.findUnique({
-        where,
-        include: { movement: { select: { direction: true } } },
-      });
+      const invoice = await tx.invoice.findUnique({ where });
       if (!invoice) throw new NotFoundException("Invoice not found at this Airport");
       if (!invoice.pricing) throw new ConflictException("Invoice is pending pricing");
       const manualLines = change(manualLinesSchema.parse(invoice.manualLines));
       try {
-        invoiceTotals(invoice, invoicePricingSchema.parse(invoice.pricing), manualLines, timezone, invoice.movement.direction);
+        invoiceTotals(invoice, invoicePricingSchema.parse(invoice.pricing), manualLines, timezone);
       } catch (error) {
         if (error instanceof RangeError) throw new BadRequestException(error.message);
         throw error;
@@ -136,7 +133,7 @@ export class InvoicesService {
     });
   }
 
-  list(airportId: string): Promise<DraftArrivalInvoice[]> {
+  list(airportId: string): Promise<DraftInvoice[]> {
     return this.database.run(airportId, async (tx) => {
       const rows = await tx.invoice.findMany({
         where: { airportId },
@@ -153,12 +150,12 @@ export class InvoicesService {
               invoicePricingSchema.parse(row.pricing),
               manualLinesSchema.parse(row.manualLines),
               movement.airport.timezone,
-              movement.direction,
             )
           : { pricing: null, manualLines: [] };
         return {
           id, movementId, happenedAt: happenedAt.toISOString(), currency,
           flightNumber: movement.flightNumber, operatorName: movement.operator.name,
+          direction: movement.direction,
           status: tariffVersionId ? "draft" : "pending_pricing", tariffVersionId, bdtPerUsd, ...totals,
         };
       });
@@ -184,12 +181,7 @@ async function parkingStart(tx: TenantTransaction, airportId: string, departureI
     select: {
       arrival: {
         select: {
-          entries: {
-            where: { state: "on_stand", correctionField: null },
-            orderBy: { sequence: "desc" },
-            take: 1,
-            select: { occurredAt: true },
-          },
+          entries: { ...parkedEntries, select: { occurredAt: true } },
         },
       },
     },

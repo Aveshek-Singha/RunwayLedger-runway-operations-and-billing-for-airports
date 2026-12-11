@@ -31,12 +31,15 @@ export type InvoiceManualLine = AddInvoiceLineInput & {
   removed?: { actorId: string; recordedAt: string; reason: string };
 };
 
-export type DraftArrivalInvoice = {
+/** A draft Invoice for one Movement. Both Arrivals and Departures are billed. */
+export type DraftInvoice = {
   id: string;
   movementId: string;
   happenedAt: string;
   flightNumber: string;
   operatorName: string;
+  /** Which way the Movement went, so Finance is not told an Arrival was a Departure. */
+  direction: "arrival" | "departure";
   currency: "BDT" | "USD";
   status: "draft" | "pending_pricing";
   tariffVersionId: string | null;
