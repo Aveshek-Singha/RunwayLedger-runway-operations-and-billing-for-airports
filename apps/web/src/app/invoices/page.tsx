@@ -9,6 +9,8 @@ import { api, issueMessages } from "@/lib/api";
 import { apiUrl } from "@/lib/api-status";
 import { authClient } from "@/lib/auth-client";
 import { filterInvoices, type InvoiceFilters } from "./invoice-filters";
+import { CreditNotes } from "./credit-notes";
+import { formatMinor, parseMinor } from "./invoice-money";
 import styles from "./invoices.module.css";
 
 /** How each kind of Movement reads on an Invoice. */
@@ -133,6 +135,8 @@ function InvoiceList({ airportId }: { airportId: string }) {
         {invoice.pricing ? <InvoiceDetails invoice={invoice} pricing={invoice.pricing}
           editable={invoice.status === "draft"} busy={busy} command={command} />
           : <p>Waiting for pricing. The {invoice.direction === "departure" ? "departure" : "landing"} is recorded.</p>}
+        {invoice.status === "issued" && invoice.pricing &&
+          <CreditNotes invoice={invoice} pricing={invoice.pricing} path={`${path}/${invoice.id}/credit-notes`} />}
       </details>
     ))}
   </>;
@@ -154,9 +158,7 @@ function InvoiceDetails({ invoice, pricing, editable, busy, command }: {
     event.preventDefault();
     const form = event.currentTarget;
     const values = new FormData(form);
-    const price = String(values.get("price") ?? "").trim();
-    const [whole, fraction = ""] = price.split(".");
-    const rateMinor = /^\d+(?:\.\d{1,2})?$/.test(price) ? Number(whole + fraction.padEnd(2, "0")) : NaN;
+    const rateMinor = parseMinor(values.get("price"));
     const parsed = addInvoiceLineSchema.safeParse({ description: values.get("description"), rateMinor, reason: values.get("reason") });
     setFormError(parsed.success ? "" : issueMessages(parsed.error.issues));
     if (parsed.success && await command(`${invoice.id}/manual-lines`, "Manual line added.", parsed.data)) form.reset();
@@ -235,8 +237,3 @@ const basisLabels: Record<string, string> = {
   per1000KgMtow: "Per 1,000 kg MTOW", perMinute: "Per minute",
   perHour: "Per hour", percentage: "Percentage", perParkingNight: "Per Parking night",
 };
-
-function formatMinor(amount: number, currency: string): string {
-  const minor = BigInt(Math.abs(amount));
-  return `${currency} ${amount < 0 ? "-" : ""}${(minor / 100n).toLocaleString()}.${String(minor % 100n).padStart(2, "0")}`;
-}
