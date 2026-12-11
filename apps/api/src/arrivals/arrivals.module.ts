@@ -14,5 +14,6 @@ import { MovementHistoryService } from "./movement-history.service";
   imports: [InvoicesModule],
   controllers: [ArrivalsController, DeparturesController, LiveBoardController, MovementHistoryController],
   providers: [ArrivalsService, DeparturesService, MovementHistoryService, ConfigurationClock, LiveBoardSocket],
+  exports: [ArrivalsService, DeparturesService],
 })
 export class ArrivalsModule {}
