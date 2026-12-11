@@ -6,7 +6,9 @@ import {
   addInvoiceLineSchema, type Airport, type DraftInvoice, type InvoicePricing, removeInvoiceLineSchema,
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
+import { apiUrl } from "@/lib/api-status";
 import { authClient } from "@/lib/auth-client";
+import { filterInvoices, type InvoiceFilters } from "./invoice-filters";
 import styles from "./invoices.module.css";
 
 /** How each kind of Movement reads on an Invoice. */
@@ -36,6 +38,7 @@ function InvoiceList({ airportId }: { airportId: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [filters, setFilters] = useState<InvoiceFilters>({ status: "all", operatorId: "", from: "", to: "" });
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -70,28 +73,65 @@ function InvoiceList({ airportId }: { airportId: string }) {
       await refresh();
       return true;
     } catch (issue) {
-      setError(issue instanceof Error ? issue.message : "Could not update the draft Invoice.");
+      setError(issue instanceof Error ? issue.message : "Could not update the Invoice.");
       return false;
     } finally {
       setBusy(false);
     }
   }
 
+  const operators = [...new Map((rows ?? []).map((invoice) => [invoice.operatorId, invoice.operatorName])).entries()]
+    .sort((left, right) => left[1].localeCompare(right[1]));
+  const visibleRows = rows ? filterInvoices(rows, filters, timezone) : undefined;
+
   return <>
     <button type="button" disabled={busy} onClick={() => void refresh()}>Refresh Invoices</button>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
+    <fieldset className={styles.filters} disabled={!rows}>
+      <legend>Filter Invoices</legend>
+      <label>Status
+        <select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.currentTarget.value as InvoiceFilters["status"] })}>
+          <option value="all">All statuses</option>
+          <option value="pending_pricing">Pending pricing</option>
+          <option value="draft">Draft</option>
+          <option value="issued">Issued</option>
+        </select>
+      </label>
+      <label>Operator
+        <select value={filters.operatorId} onChange={(event) => setFilters({ ...filters, operatorId: event.currentTarget.value })}>
+          <option value="">All Operators</option>
+          {operators.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>
+      <label>From Airport date
+        <input type="date" value={filters.from} onChange={(event) => setFilters({ ...filters, from: event.currentTarget.value })} />
+      </label>
+      <label>To Airport date
+        <input type="date" value={filters.to} onChange={(event) => setFilters({ ...filters, to: event.currentTarget.value })} />
+      </label>
+    </fieldset>
     {!rows && !error && <p>Loading Invoices…</p>}
     {rows?.length === 0 && <p>No Invoices yet.</p>}
-    {rows?.map((invoice) => (
+    {rows && visibleRows?.length === 0 && rows.length > 0 && <p>No Invoices match these filters.</p>}
+    {visibleRows?.map((invoice) => (
       <details className={styles.invoice} key={invoice.id}>
         <summary>
-          {invoice.flightNumber} · {invoice.operatorName} · {directionLabels[invoice.direction]} · {invoice.status === "draft" ? "Draft" : "Pending pricing"}
+          {invoice.flightNumber} · {invoice.operatorName} · {directionLabels[invoice.direction]} · {statusLabel(invoice)}
         </summary>
         <p>{invoice.direction === "departure" ? "Departed" : "Landed"}{" "}
           {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone })
             .format(new Date(invoice.happenedAt))} ({timezone})</p>
-        {invoice.pricing ? <Draft invoice={invoice} pricing={invoice.pricing} busy={busy} command={command} />
+        {invoice.status === "issued" && <>
+          <p>Invoice number {invoice.invoiceNumber} · Issued {invoice.issuedAt
+            ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone })
+              .format(new Date(invoice.issuedAt)) : ""}</p>
+          <p><a href={apiUrl(`${path}/${invoice.id}/pdf`)}>Download Invoice PDF</a></p>
+        </>}
+        {invoice.status === "draft" && <p><button type="button" disabled={busy}
+          onClick={() => void command(`${invoice.id}/issue`, "Invoice issued.")}>Issue Invoice</button></p>}
+        {invoice.pricing ? <InvoiceDetails invoice={invoice} pricing={invoice.pricing}
+          editable={invoice.status === "draft"} busy={busy} command={command} />
           : <p>Waiting for pricing. The {invoice.direction === "departure" ? "departure" : "landing"} is recorded.</p>}
       </details>
     ))}
@@ -100,9 +140,10 @@ function InvoiceList({ airportId }: { airportId: string }) {
 
 type Command = (path: string, notice: string, body?: unknown) => Promise<boolean>;
 
-function Draft({ invoice, pricing, busy, command }: {
+function InvoiceDetails({ invoice, pricing, editable, busy, command }: {
   invoice: DraftInvoice;
   pricing: InvoicePricing;
+  editable: boolean;
   busy: boolean;
   command: Command;
 }) {
@@ -129,10 +170,11 @@ function Draft({ invoice, pricing, busy, command }: {
   }
 
   return <>
-    {invoice.bdtPerUsd && <p>Draft Exchange rate · {invoice.bdtPerUsd} BDT per USD</p>}
+    {invoice.bdtPerUsd && <p>{editable ? "Draft Exchange rate" : "Issue date Exchange rate"} · {invoice.bdtPerUsd} BDT per USD
+      {invoice.exchangeRateEffectiveDate && ` · effective ${invoice.exchangeRateEffectiveDate}`}</p>}
     <div className={styles.scroll}>
       <table>
-        <caption>Draft charges for {invoice.flightNumber}</caption>
+        <caption>{editable ? "Draft charges" : `Issued Invoice ${invoice.invoiceNumber} charges`} for {invoice.flightNumber}</caption>
         <thead><tr><th>Charge</th><th>Basis</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr></thead>
         <tbody>
           {pricing.lines.map((line, index) => <tr key={index}>
@@ -154,31 +196,38 @@ function Draft({ invoice, pricing, busy, command }: {
         </tfoot>
       </table>
     </div>
-    <p><button type="button" disabled={busy} onClick={() => void command(`${invoice.id}/reprice`, "Draft repriced.")}>
-      Reprice draft
-    </button></p>
-    {formError && <p role="alert">{formError}</p>}
-    <form onSubmit={addLine}>
-      <fieldset disabled={busy}>
-        <legend>Add manual line</legend>
-        <label>Description <input name="description" required maxLength={120} /></label>
-        <label>Amount in BDT <input name="price" required inputMode="decimal" /></label>
-        <label>Reason <input name="reason" required maxLength={500} /></label>
-        <button type="submit">Add manual line</button>
-      </fieldset>
-    </form>
+    {editable && <>
+      <p><button type="button" disabled={busy} onClick={() => void command(`${invoice.id}/reprice`, "Draft repriced.")}>
+        Reprice draft
+      </button></p>
+      {formError && <p role="alert">{formError}</p>}
+      <form onSubmit={addLine}>
+        <fieldset disabled={busy}>
+          <legend>Add manual line</legend>
+          <label>Description <input name="description" required maxLength={120} /></label>
+          <label>Amount in BDT <input name="price" required inputMode="decimal" /></label>
+          <label>Reason <input name="reason" required maxLength={500} /></label>
+          <button type="submit">Add manual line</button>
+        </fieldset>
+      </form>
+    </>}
     {invoice.manualLines.length > 0 && <section>
       <h2>Manual line history</h2>
       {invoice.manualLines.map((line) => <div key={line.id}>
         <p>{line.description} · {line.reason}</p>
         {line.removed ? <p>Removed · {line.removed.reason}</p> :
-          <form onSubmit={(event) => void removeLine(event, line.id)}>
+          editable ? <form onSubmit={(event) => void removeLine(event, line.id)}>
             <label>Removal reason <input name="reason" required maxLength={500} /></label>
             <button type="submit" disabled={busy}>Remove {line.description}</button>
-          </form>}
+          </form> : <p>Included in issued Invoice.</p>}
       </div>)}
     </section>}
   </>;
+}
+
+function statusLabel(invoice: DraftInvoice): string {
+  if (invoice.status === "issued") return `Issued · #${invoice.invoiceNumber}`;
+  return invoice.status === "draft" ? "Draft" : "Pending pricing";
 }
 
 const basisLabels: Record<string, string> = {
