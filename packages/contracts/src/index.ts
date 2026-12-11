@@ -10,3 +10,4 @@ export * from "./departures";
 export * from "./movement-history";
 export * from "./invoices";
 export * from "./credit-notes";
+export * from "./payments";

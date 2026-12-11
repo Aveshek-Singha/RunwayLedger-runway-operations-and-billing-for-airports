@@ -433,6 +433,105 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     expect(pdfResponse.headers["content-disposition"]).toContain("invoice-1.pdf");
   }, 25000);
 
+  it("records partial payments in the issued Invoice's currency", async () => {
+    const finance = await invoiceFinance();
+    const invoice = await issueArrivalInvoice(finance);
+    const path = `${airportPath()}/invoices/${invoice.id}/payments`;
+
+    const first = await finance.post(path).set("Origin", ORIGIN)
+      .send({ amountMinor: 3000, method: "Bank transfer", reference: "TEST-TRANSFER-1" }).expect(201);
+    expect(first.body).toMatchObject({
+      invoiceId: invoice.id, currency: "BDT", amountMinor: 3000,
+      method: "Bank transfer", reference: "TEST-TRANSFER-1",
+    });
+    const second = await finance.post(path).set("Origin", ORIGIN)
+      .send({ amountMinor: 8500, method: "Bank transfer", reference: "TEST-TRANSFER-2" }).expect(201);
+    expect(second.body.id).not.toBe(first.body.id);
+  });
+
+  it("refuses overpayment after Credit Notes and concurrent payments", async () => {
+    const finance = await invoiceFinance();
+    const invoice = await issueArrivalInvoice(finance);
+    const path = `${airportPath()}/invoices/${invoice.id}`;
+    await finance.post(`${path}/credit-notes`).set("Origin", ORIGIN)
+      .send({ mode: "amount", amountMinor: 1500, reason: "Reverse part of the charge" }).expect(201);
+
+    const pay = (amountMinor: number, reference: string) => finance.post(`${path}/payments`).set("Origin", ORIGIN)
+      .send({ amountMinor, method: "Bank transfer", reference });
+    const outcomes = await Promise.all([pay(8000, "TEST-A"), pay(8000, "TEST-B")]);
+    expect(outcomes.map(({ status }) => status).sort()).toEqual([201, 409]);
+    expect(outcomes.find(({ status }) => status === 409)?.body.message).toContain("outstanding balance");
+    await pay(2000, "TEST-C").expect(201);
+    await pay(1, "TEST-D").expect(409);
+  });
+
+  it("shows credit owed after a payment and totals the Operator's balances by currency", async () => {
+    const finance = await invoiceFinance();
+    const invoices = `${airportPath()}/invoices`;
+    const first = await issueArrivalInvoice(finance);
+    const pay = (id: string, amountMinor: number, reference: string) =>
+      finance.post(`${invoices}/${id}/payments`).set("Origin", ORIGIN)
+        .send({ amountMinor, method: "Bank transfer", reference }).expect(201);
+    async function issueAnother(flightNumber: string, runway: string) {
+      const movement = await recordInvoiceLanding(false, flightNumber, runway);
+      const find = async () => (await finance.get(invoices).expect(200)).body
+        .find((invoice: { movementId: string }) => invoice.movementId === movement.id);
+      await expect.poll(async () => (await find())?.status, { timeout: 10000 }).toBe("draft");
+      const draft = await find();
+      return (await finance.post(`${invoices}/${draft.id}/issue`).set("Origin", ORIGIN).expect(200)).body;
+    }
+
+    await pay(first.id, 9500, "TEST-FIRST");
+    await finance.post(`${invoices}/${first.id}/credit-notes`).set("Origin", ORIGIN)
+      .send({ mode: "amount", amountMinor: 5000, reason: "Reverse part of the charge after payment" }).expect(201);
+
+    const second = await issueAnother("TST102", "10/28");
+    await pay(second.id, 11000, "TEST-SECOND");
+    await admin.patch(`${airportPath()}/operators/${operator.id}`).set("Origin", ORIGIN)
+      .send({ billingCurrency: "USD" }).expect(200);
+    await finance.post(`${airportPath()}/exchange-rates`).set("Origin", ORIGIN)
+      .send({ effectiveDate: "2000-01-01", bdtPerUsd: "100" }).expect(201);
+    const third = await issueAnother("TST103", "11/29");
+    expect((await pay(third.id, 15, "TEST-USD")).body.currency).toBe("USD");
+
+    const { body } = await finance.get(`${invoices}/balances`).expect(200);
+    expect(body.invoices).toHaveLength(3);
+    expect(body.invoices).toEqual(expect.arrayContaining([
+      { invoiceId: first.id, currency: "BDT", balanceMinor: -3000 },
+      { invoiceId: second.id, currency: "BDT", balanceMinor: 500 },
+      { invoiceId: third.id, currency: "USD", balanceMinor: 100 },
+    ]));
+    expect(body.operators).toEqual([
+      { operatorId: operator.id, operatorName: operator.name, currency: "BDT", balanceMinor: "-2500" },
+      { operatorId: operator.id, operatorName: operator.name, currency: "USD", balanceMinor: "100" },
+    ]);
+  });
+
+  it("restricts payment recording and balances to issued Invoices and Finance at the active Airport", async () => {
+    const finance = await invoiceFinance();
+    const draft = await draftArrivalInvoice(finance);
+    const invoices = `${airportPath()}/invoices`;
+    const path = `${invoices}/${draft.id}/payments`;
+    const input = { amountMinor: 100, method: "Cash", reference: "TEST-RECEIPT" };
+    const refused = await finance.post(path).set("Origin", ORIGIN).send(input).expect(409);
+    expect(refused.body.message).toContain("Only issued Invoices");
+    expect((await finance.get(`${invoices}/balances`).expect(200)).body).toEqual({ invoices: [], operators: [] });
+    await finance.post(`${invoices}/${draft.id}/issue`).set("Origin", ORIGIN).expect(200);
+    await finance.post(path).set("Origin", ORIGIN).send({ ...input, currency: "USD" }).expect(400);
+    await finance.post(path).set("Origin", ORIGIN).send({ ...input, amountMinor: 0 }).expect(400);
+    await finance.post(path).set("Origin", ORIGIN).send({ ...input, reference: " " }).expect(400);
+    await atc.post(path).set("Origin", ORIGIN).send(input).expect(403);
+    await atc.get(`${invoices}/balances`).expect(403);
+    await finance.post(path).set("Origin", ORIGIN).send(input).expect(201);
+
+    await setupAirport();
+    const otherFinance = await invoiceFinance();
+    const otherInvoices = `${airportPath()}/invoices`;
+    await otherFinance.get(`${invoices}/balances`).expect(404);
+    await otherFinance.post(`${otherInvoices}/${draft.id}/payments`).set("Origin", ORIGIN).send(input).expect(404);
+    expect((await otherFinance.get(`${otherInvoices}/balances`).expect(200)).body).toEqual({ invoices: [], operators: [] });
+  });
+
   it("issues a full Credit Note against an issued Invoice", async () => {
     const finance = await invoiceFinance();
     const invoice = await issueArrivalInvoice(finance);
