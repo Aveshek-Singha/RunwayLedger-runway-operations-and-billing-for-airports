@@ -5,6 +5,9 @@ import { id } from "./ids";
 const [exampleAir, sampleCargo, demoCharter] = operators as [(typeof operators)[0], (typeof operators)[0], (typeof operators)[0]];
 const ref = (operator: typeof exampleAir) => ({ id: operator.id, name: operator.name });
 
+/** A01, A02 and B01 are occupied on the board. B02 is available. */
+export const freeStands = stands.filter((stand) => stand.designator === "B02");
+
 export const arrivalOptions: ArrivalOptions = {
   timezone: "Asia/Dhaka",
   aircraft: [

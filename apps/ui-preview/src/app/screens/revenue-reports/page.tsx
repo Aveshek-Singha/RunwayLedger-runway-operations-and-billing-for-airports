@@ -5,7 +5,7 @@ import { type Column, DataTable, formatMoney, Tabs } from "@runwayledger/ui";
 import { creditNotes, inBdt, type Invoice, issuedInvoices } from "@/mocks/invoices";
 import { Facts, Screen, Section } from "@/screens/kit";
 import { ExportActions, localDay, matches, NO_FILTERS, ReportFilterBar, type ReportFilters } from "@/screens/report-kit";
-import { usePreviewState, useRetry, useRows } from "@/screens/preview-state";
+import { usePreviewQuery, usePreviewState, useRetry, useRows } from "@/screens/preview-state";
 
 const bdt = (minor: number) => formatMoney(minor, "BDT");
 
@@ -59,7 +59,7 @@ export default function RevenueReportsScreen() {
   const preview = usePreviewState();
   const retry = useRetry();
   const [tab, setTab] = useState("billing");
-  const [filters, setFilters] = useState<ReportFilters>(NO_FILTERS);
+  const [filters, setFilters] = usePreviewQuery(NO_FILTERS);
   const list = entries(filters);
   const billing = useRows(issuedInvoices.filter((invoice) => matches(filters, { at: invoice.movementAt, operatorName: invoice.operator.name })));
   const daily = useRows(summarise(list, (entry) => entry.day));
@@ -77,7 +77,7 @@ export default function RevenueReportsScreen() {
       title="Revenue reports"
       description="Revenue is issued Invoices less Credit Notes, in BDT at each Invoice's own Exchange rate. Drafts never count, and a Credit Note reduces revenue on the day it is issued. Finance and Management can open these; ATC cannot."
     >
-      <ReportFilterBar label="Filter revenue reports" onApply={setFilters} />
+      <ReportFilterBar label="Filter revenue reports" filters={filters} onApply={setFilters} />
       <Tabs
         label="Revenue reports"
         value={tab}

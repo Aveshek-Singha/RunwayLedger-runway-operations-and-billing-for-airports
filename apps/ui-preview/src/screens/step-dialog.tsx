@@ -3,8 +3,7 @@
 import { type ReactNode, useState } from "react";
 import { ConfirmDialog, SelectField, type SelectOption } from "@runwayledger/ui";
 import { DELAY_REASON_LABELS } from "@runwayledger/contracts";
-import { arrivalOptions } from "@/mocks/arrivals";
-import { stands } from "@/mocks/registry";
+import { arrivalOptions, freeStands } from "@/mocks/arrivals";
 import { useNotSent } from "./preview-state";
 
 export type Step = {
@@ -38,7 +37,7 @@ export const STAND_CHOICE: Step["choice"] = {
   label: "Stand",
   placeholder: "Choose stand",
   missing: "Choose a free stand.",
-  options: stands.map((stand) => ({ value: stand.id, label: stand.designator })),
+  options: freeStands.map((stand) => ({ value: stand.id, label: stand.designator })),
 };
 
 /** One step on a Movement, confirmed in a dialog. The preview stops at the request and says so. */
@@ -61,7 +60,7 @@ export function StepDialog({ step, onClose }: { step: Step | null; onClose: () =
       tone={step?.tone ?? "primary"}
       onCancel={close}
       onConfirm={() => {
-        if (step?.choice && !value) {
+        if (step?.choice && !step.choice.options.some((option) => option.value === value && !option.disabled)) {
           setError(step.choice.missing);
           return;
         }

@@ -8,6 +8,35 @@ import styles from "./screens.module.css";
 
 const LABELS: Record<PreviewState, string> = { full: "Full", loading: "Loading", empty: "Empty", error: "Error" };
 
+export function usePreviewQuery<Key extends string>(defaults: Record<Key, string>) {
+  const pathname = usePathname();
+  const [values, setValues] = useState(defaults);
+
+  useEffect(() => {
+    function read() {
+      const params = new URLSearchParams(window.location.search);
+      const next = { ...defaults };
+      for (const key of Object.keys(defaults) as Key[]) next[key] = params.get(key) ?? defaults[key];
+      setValues(next);
+    }
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, [defaults, pathname]);
+
+  function apply(next: Record<Key, string>) {
+    const url = new URL(window.location.href);
+    for (const key of Object.keys(defaults) as Key[]) {
+      if (next[key] === defaults[key]) url.searchParams.delete(key);
+      else url.searchParams.set(key, next[key]);
+    }
+    window.history.replaceState(window.history.state, "", url);
+    setValues(next);
+  }
+
+  return [values, apply] as const;
+}
+
 type PreviewApi = { state: PreviewState; setState: (state: PreviewState) => void };
 const PreviewContext = createContext<PreviewApi>({ state: "full", setState: () => {} });
 

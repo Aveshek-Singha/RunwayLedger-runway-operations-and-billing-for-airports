@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { BillingCurrency } from "@runwayledger/contracts";
+import { type BillingCurrency, recordPaymentSchema } from "@runwayledger/contracts";
 import { Button, type Column, DataTable, formatMoney, MoneyField, SelectField, TextField } from "@runwayledger/ui";
 import { balanceOf, creditedOn, type Invoice, issuedInvoices, paidOn, type Payment, payments } from "@/mocks/invoices";
 import { operators } from "@/mocks/registry";
@@ -59,8 +59,7 @@ export default function PaymentsScreen() {
   const invoiceRows = useRows(issuedInvoices);
   const paymentRows = useRows(payments);
   const [invoiceId, setInvoiceId] = useState(open[0]?.id ?? "");
-  const [amount, setAmount] = useState<number | null>(null);
-  const [errors, setErrors] = useState<Partial<Record<"invoice" | "amount" | "date", string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<"invoice" | "amount" | "method" | "reference", string>>>({});
   const chosen = issuedInvoices.find((invoice) => invoice.id === invoiceId);
 
   return (
@@ -98,9 +97,20 @@ export default function PaymentsScreen() {
               onSubmit={(data) => {
                 const next: typeof errors = {};
                 if (!chosen) next.invoice = "Choose the Invoice that was paid.";
-                if (amount === null || amount <= 0) next.amount = "Enter the amount received.";
-                else if (chosen && amount > balanceOf(chosen)) next.amount = `A payment cannot exceed the balance of ${formatMoney(balanceOf(chosen), chosen.currency)}.`;
-                if (!data.get("received-on")) next.date = "Enter the date the payment arrived.";
+                const parsed = recordPaymentSchema.safeParse({
+                  amountMinor: Number(data.get("amountMinor")),
+                  method: data.get("method"),
+                  reference: data.get("reference"),
+                });
+                if (!parsed.success) {
+                  for (const issue of parsed.error.issues) {
+                    if (issue.path[0] === "amountMinor") next.amount = "Enter the amount received.";
+                    if (issue.path[0] === "method") next.method = "Enter the payment method.";
+                    if (issue.path[0] === "reference") next.reference = "Enter the payment reference.";
+                  }
+                } else if (chosen && parsed.data.amountMinor > balanceOf(chosen)) {
+                  next.amount = `A payment cannot exceed the balance of ${formatMoney(balanceOf(chosen), chosen.currency)}.`;
+                }
                 setErrors(next);
                 if (Object.keys(next).length === 0) notSent("Payment");
               }}
@@ -116,8 +126,9 @@ export default function PaymentsScreen() {
                 required
                 options={open.map((invoice) => ({ value: invoice.id, label: `${invoice.number}, ${invoice.operator.name}, owes ${formatMoney(balanceOf(invoice), invoice.currency)}` }))}
               />
-              <MoneyField key={chosen?.currency} label="Amount" currency={chosen?.currency ?? "BDT"} name="amountMinor" required error={errors.amount} onValueChange={setAmount} />
-              <TextField label="Received on" name="received-on" type="date" required error={errors.date} />
+              <MoneyField key={chosen?.currency} label="Amount" currency={chosen?.currency ?? "BDT"} name="amountMinor" required error={errors.amount} />
+              <TextField label="Method" name="method" maxLength={80} required error={errors.method} />
+              <TextField label="Reference" name="reference" maxLength={160} required error={errors.reference} />
             </FormPanel>
           </Section>
         }
