@@ -123,6 +123,172 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     return issued;
   }
 
+  it("reports completed Movements by Airport date, Operator and runway", async () => {
+    const arrival = await recordInvoiceLanding();
+    await requestLanding({ flightNumber: "TST102" }).expect(201);
+    const endpoint = `${airportPath()}/reports/movements`;
+    const { body } = await atc.get(endpoint).query({
+      from: "2030-01-07", to: "2030-01-07", operatorId: operator.id,
+    }).expect(200);
+    expect(body.timezone).toBe("Asia/Dhaka");
+    expect(body.tables).toEqual([{
+      title: "Completed Movements",
+      columns: ["Movement", "Direction", "Aircraft", "Operator", "Runway", "Completed (Airport time)"],
+      rows: [[arrival.flightNumber, "Arrival", "TST-ARR", "Test Operator", "09/27", "2030-01-07 08:00:00"]],
+    }]);
+    expect((await admin.get(endpoint).query({ to: "2030-01-06" }).expect(200)).body.tables[0].rows).toEqual([]);
+    const { body: runway } = await configure("runways", { designator: "10/28", status: "open" }).expect(201);
+    expect((await atc.get(endpoint).query({ runwayId: runway.id }).expect(200)).body.tables[0].rows).toEqual([]);
+    await atc.get(endpoint).query({ from: "2030-01-08", to: "2030-01-07" }).expect(400);
+    const other = await createAirport(superAdmin);
+    await atc.get(`/airports/${other.id}/reports/movements`).expect(404);
+  });
+
+  it("reports the live queue for both directions and removes a cleared Arrival", async () => {
+    await recordInvoiceLanding(false, "TST100", "09/27");
+    const { body: arrival } = await requestLanding().expect(201);
+    const { body: stand } = await configure("stands", { designator: "A01" }).expect(201);
+    await atc.post(`${airportPath()}/departures/request-takeoff`).set("Origin", ORIGIN).send({
+      details: { flightNumber: "TST201", aircraftId: aircraft.id, operatorId: operator.id,
+        route: "domestic", traffic: "passenger", passengers: 18 },
+      parking: { standId: stand.id },
+    }).expect(201);
+    const endpoint = `${airportPath()}/reports/live-queue`;
+    const queue = async () => (await atc.get(endpoint).query({ operatorId: operator.id }).expect(200)).body.tables[0].rows;
+    expect(await queue()).toEqual([
+      ["TST101", "Arrival", "TST-ARR", "Test Operator", "Requested", "2030-01-07 08:00:00", 0, null],
+      ["TST201", "Departure", "TST-ARR", "Test Operator", "Requested", "2030-01-07 08:00:00", 0, null],
+    ]);
+    const { body: runway } = await configure("runways", { designator: "10/28", status: "open" }).expect(201);
+    await atc.post(`${path()}/${arrival.id}/clear-to-land`).set("Origin", ORIGIN)
+      .send({ runwayId: runway.id }).expect(200);
+    expect((await queue()).map((row: unknown[]) => row[0])).toEqual(["TST201"]);
+    await atc.get(endpoint).query({ runwayId: runway.id }).expect(400);
+  });
+
+  it("averages holding from the first hold to landing clearance for held Arrivals", async () => {
+    await recordInvoiceLanding(true);
+    await recordInvoiceLanding(false, "TST102", "10/28");
+    now = new Date("2030-01-07T03:10:00Z");
+    const { body: waiting } = await requestLanding({ flightNumber: "TST103" }).expect(201);
+    await atc.post(`${path()}/${waiting.id}/hold`).set("Origin", ORIGIN)
+      .send({ delayReason: "outside_operating_hours" }).expect(200);
+    const endpoint = `${airportPath()}/reports/holding`;
+    const { body } = await atc.get(endpoint).query({ from: "2030-01-07", to: "2030-01-07" }).expect(200);
+    expect(body.tables[0].rows).toEqual([[1, 10]]);
+    expect((await atc.get(endpoint).query({ to: "2030-01-06" }).expect(200)).body.tables[0].rows)
+      .toEqual([[0, null]]);
+  });
+
+  it("reports landing and take-off clearance activity and coded delays", async () => {
+    await recordInvoiceLanding(true);
+    const { body: runway } = await configure("runways", { designator: "10/28", status: "closed" }).expect(201);
+    const { body: stand } = await configure("stands", { designator: "A01" }).expect(201);
+    const { body: departure } = await atc.post(`${airportPath()}/departures/request-takeoff`).set("Origin", ORIGIN)
+      .send({
+        details: { flightNumber: "TST201", aircraftId: aircraft.id, operatorId: operator.id,
+          route: "domestic", traffic: "passenger", passengers: 18 },
+        parking: { standId: stand.id },
+      }).expect(201);
+    const command = (action: string) => atc.post(`${airportPath()}/departures/${departure.id}/${action}`).set("Origin", ORIGIN);
+    const status = (status: string) => admin.patch(`${airportPath()}/runways/${runway.id}/status`)
+      .set("Origin", ORIGIN).send({ status }).expect(200);
+    // Both runways are unavailable when the departure enters the queue.
+    const { body: runways } = await admin.get(`${airportPath()}/runways`).expect(200);
+    const landingRunway = runways.find((row: { designator: string }) => row.designator === "09/27");
+    await admin.patch(`${airportPath()}/runways/${landingRunway.id}/status`).set("Origin", ORIGIN)
+      .send({ status: "closed" }).expect(200);
+    await command("wait-at-stand").send({ delayReason: "runway_closed" }).expect(200);
+    await status("maintenance");
+    now = new Date("2030-01-07T02:12:00Z");
+    await command("wait-at-stand").send({ delayReason: "runway_maintenance" }).expect(200);
+    await status("open");
+    now = new Date("2030-01-07T02:16:00Z");
+    await command("clear-for-takeoff").send({ runwayId: runway.id }).expect(200);
+    const endpoint = `${airportPath()}/reports/clearances`;
+    const { body } = await atc.get(endpoint).expect(200);
+    expect(body.tables[0].rows).toEqual([
+      ["TST101", "Arrival", "TST-ARR", "Test Operator", "09/27", "2030-01-07 08:10:00", "Test ATC", 10, "runway_closed"],
+      ["TST201", "Departure", "TST-ARR", "Test Operator", "10/28", "2030-01-07 08:16:00", "Test ATC", 6, "runway_maintenance"],
+    ]);
+    expect((await atc.get(endpoint).query({ runwayId: runway.id }).expect(200)).body.tables[0].rows)
+      .toEqual([body.tables[0].rows[1]]);
+    await command("record-departure").expect(200);
+    const completed = await atc.get(`${airportPath()}/reports/movements`).query({ runwayId: runway.id }).expect(200);
+    expect(completed.body.tables[0].rows).toEqual([
+      ["TST201", "Departure", "TST-ARR", "Test Operator", "10/28", "2030-01-07 08:16:00"],
+    ]);
+  });
+
+  it("groups peak traffic by Airport hour, weekday and Bengali season across midnight", async () => {
+    const { body: runway } = await configure("runways", { designator: "09/27", status: "open" }).expect(201);
+    await admin.put(`${airportPath()}/operating-hours`).set("Origin", ORIGIN).send({
+      windows: Array.from({ length: 7 }, (_, day) => ({ weekday: day + 1, opensAt: "00:00", closesAt: "23:59" })),
+    }).expect(200);
+    const completeArrival = async (flightNumber: string) => {
+      const { body: arrival } = await requestLanding({ flightNumber }).expect(201);
+      await atc.post(`${path()}/${arrival.id}/clear-to-land`).set("Origin", ORIGIN)
+        .send({ runwayId: runway.id }).expect(200);
+      await atc.post(`${path()}/${arrival.id}/record-landing`).set("Origin", ORIGIN).expect(200);
+    };
+    now = new Date("2030-03-31T17:58:00Z");
+    await completeArrival("TST101"); // Sunday 23:58, Spring.
+    now = new Date("2030-03-31T18:05:00Z");
+    await completeArrival("TST102"); // Monday 00:05, Summer.
+    const endpoint = `${airportPath()}/reports/peak-traffic`;
+    const { body } = await atc.get(endpoint).query({ from: "2030-04-01", to: "2030-04-01" }).expect(200);
+    expect(body.tables.map((table: { rows: unknown[][] }) => table.rows)).toEqual([
+      [["00:00", 1]], [["Monday", 1]], [["Summer", 1]],
+    ]);
+    const all = (await atc.get(endpoint).expect(200)).body;
+    expect(all.tables[2].rows).toEqual([["Summer", 1], ["Spring", 1]]);
+  });
+
+  it("exports all five operations reports to CSV, Excel and PDF for Management", async () => {
+    await recordInvoiceLanding(true);
+    const email = testEmail("report-management");
+    await configure("members", { name: "Report Management", email, password: PASSWORD, role: "management" }).expect(201);
+    const management = await signIn(app, email);
+    const finance = await invoiceFinance();
+    const reports = `${airportPath()}/reports`;
+    const options = await management.get(`${reports}/options`).expect(200);
+    expect(options.body).toMatchObject({
+      operators: [{ id: operator.id, name: "Test Operator" }],
+      runways: [{ designator: "09/27" }],
+    });
+    await finance.get(`${reports}/movements`).expect(403);
+    await finance.get(`${reports}/movements`).query({ format: "csv" }).expect(403);
+    const cases = [
+      ["live-queue", "Delay reason"],
+      ["holding", "Average minutes"],
+      ["movements", "2030-01-07 08:10:00"],
+      ["clearances", "runway_closed"],
+      ["peak-traffic", "Winter"],
+    ];
+    for (const [kind, value] of cases) {
+      const url = `${reports}/${kind}`;
+      const csv = await management.get(url).query({ format: "csv", from: "2030-01-07", to: "2030-01-07" })
+        .expect(200).expect("Content-Type", /text\/csv/).expect("Content-Disposition", `attachment; filename="${kind}.csv"`);
+      expect(csv.text).toContain(value);
+      if (kind === "movements") {
+        const empty = await management.get(url).query({ format: "csv", to: "2030-01-06" }).expect(200);
+        expect(empty.text).not.toContain("TST101");
+      }
+      for (const [format, media, magic] of [
+        ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "504b0304"],
+        ["pdf", "application/pdf", "255044462d"],
+      ]) {
+        const file = await management.get(url).query({ format, from: "2030-01-07" })
+          .buffer(true).parse((response, callback) => {
+            const chunks: Buffer[] = [];
+            response.on("data", (chunk: Buffer) => chunks.push(chunk));
+            response.on("end", () => callback(null, Buffer.concat(chunks)));
+          }).expect(200).expect("Content-Type", media!).expect("Content-Disposition", `attachment; filename="${kind}.${format}"`);
+        expect((file.body as Buffer).toString("hex").startsWith(magic!)).toBe(true);
+      }
+    }
+  });
+
   it("records a landing and shows pending pricing when its Tariff is missing", async () => {
     const finance = await invoiceFinance();
     const arrival = await recordInvoiceLanding();

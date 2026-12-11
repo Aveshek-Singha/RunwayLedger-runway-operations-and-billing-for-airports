@@ -11,3 +11,4 @@ export * from "./movement-history";
 export * from "./invoices";
 export * from "./credit-notes";
 export * from "./payments";
+export * from "./reports";

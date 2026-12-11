@@ -8,6 +8,7 @@ import { ExchangeRatesModule } from "./exchange-rates/exchange-rates.module";
 import { HealthController } from "./health/health.controller";
 import { InvoicesModule } from "./invoices/invoices.module";
 import { PrismaModule } from "./prisma/prisma.module";
+import { OperationsReportsModule } from "./reports/operations-reports.module";
 import { RunwayConfigurationModule } from "./runway-configuration/runway-configuration.module";
 import { TariffsModule } from "./tariffs/tariffs.module";
 import { TenancyModule } from "./tenancy";
@@ -15,7 +16,7 @@ import { TenancyModule } from "./tenancy";
 @Module({
   imports: [
     PrismaModule, AuthModule, TenancyModule, AirportsModule, RunwayConfigurationModule, AircraftTypesModule,
-    AirportRegistryModule, TariffsModule, ExchangeRatesModule, ArrivalsModule, InvoicesModule,
+    AirportRegistryModule, TariffsModule, ExchangeRatesModule, ArrivalsModule, InvoicesModule, OperationsReportsModule,
   ],
   controllers: [HealthController],
 })
