@@ -15,7 +15,7 @@
   min-inline-size: 0;
   min-block-size: var(--hit);
   padding-inline: var(--space-xs);
-  border: var(--rule-bar) solid var(--color-rule);
+  border: var(--rule-bar) solid var(--color-ink);
   border-radius: 0;
   background: var(--color-paper-3);
   color: var(--on-surface);

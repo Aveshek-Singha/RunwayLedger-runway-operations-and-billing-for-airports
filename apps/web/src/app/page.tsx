@@ -70,7 +70,8 @@ function AirportAccess() {
 
   return (
     <Section title="What you can open from home">
-      <DataTable caption="Screens available to your Airport role" columns={columns} state={{ status: "ready", rows: [activeRole] }} rowKey={(role) => role} />
+      <DataTable caption="Screens available to your Airport role" className={styles.airportAccess}
+        columns={columns} state={{ status: "ready", rows: [activeRole] }} rowKey={(role) => role} />
     </Section>
   );
 }

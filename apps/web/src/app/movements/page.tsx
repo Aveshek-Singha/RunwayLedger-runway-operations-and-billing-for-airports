@@ -191,6 +191,7 @@ function MovementHistoryPage({ airportId, canCorrect }: { airportId: string; can
               <h2 id="events-heading" className={screenStyles.sectionTitle}>History</h2>
               <DataTable
                 caption={`${selected.flightNumber} history`}
+                className={styles.history}
                 columns={historyColumns(timezone)}
                 state={historyError ? { status: "error", message: historyError } : history
                   ? { status: "ready", rows: history.events }

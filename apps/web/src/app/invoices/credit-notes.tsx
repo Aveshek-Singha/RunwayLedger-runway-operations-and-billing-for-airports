@@ -91,11 +91,11 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
     { key: "reason", header: "Reason", cell: (note) => <span className={screenStyles.wrap}>{note.reason}</span> },
   ];
 
-  return <details className={styles.invoice} onToggle={(event) => {
+  return <details className={styles.creditNotes} onToggle={(event) => {
     if (event.currentTarget.open && !notes && !busy && !loadError) void refresh();
   }}>
     <summary>Credit Notes</summary>
-    <div className={styles.invoiceBody}>
+    <div className={styles.creditNotesBody}>
       {notice && <p role="status">{notice}</p>}
       {remaining !== undefined && <dl className={styles.facts}>
         <div><dt>Invoice total</dt><dd className="num">{money(pricing.totalMinor)}</dd></div>

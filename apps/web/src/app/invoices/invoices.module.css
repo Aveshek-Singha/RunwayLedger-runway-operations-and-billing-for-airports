@@ -45,6 +45,25 @@
   border-block-start: 0;
 }
 
+.creditNotes {
+  min-inline-size: 0;
+  border-block-start: var(--rule-bar) solid var(--color-rule);
+}
+
+.creditNotes > summary {
+  align-content: center;
+  min-block-size: var(--hit);
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.creditNotesBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  padding-block-start: var(--space-sm);
+}
+
 .facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));

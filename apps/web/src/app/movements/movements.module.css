@@ -13,7 +13,11 @@
 
 @media (min-width: 64rem) {
   .split {
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+  }
+
+  .history :is(td, th)[data-label="When"] time {
+    white-space: nowrap;
   }
 }
 

@@ -108,6 +108,13 @@
   overflow-wrap: anywhere;
 }
 
+@container (max-width: 40rem) {
+  .airportAccess td[data-label="Available screens"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2xs);
+  }
+}
+
 .actionGroup {
   display: flex;
   flex-wrap: wrap;
