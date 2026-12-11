@@ -106,11 +106,10 @@ function InvoiceList({ airportId }: { airportId: string }) {
     {notice && <p role="status">{notice}</p>}
     {!!balances?.operators.length && <details className={styles.invoice}>
       <summary>Operator balances</summary>
-      <ul>
-        {balances.operators.map(({ operatorId, operatorName, currency, balanceMinor }) => (
-          <li key={`${operatorId}:${currency}`}>{operatorName} · {balanceLabel(BigInt(balanceMinor), currency)}</li>
-        ))}
-      </ul>
+      <div className={styles.invoiceBody}>
+        <DataTable caption="Operator balances" columns={operatorBalanceColumns} state={{ status: "ready", rows: balances.operators }}
+          rowKey={({ operatorId, currency }) => `${operatorId}:${currency}`} />
+      </div>
     </details>}
     <Section title="Find Invoices" actions={<Button disabled={busy} onClick={() => void refresh()}>Refresh Invoices</Button>}>
       <fieldset className={screenStyles.fields} disabled={!rows}>
@@ -167,10 +166,12 @@ function InvoiceList({ airportId }: { airportId: string }) {
                 : <p>Waiting for pricing. The {invoice.direction === "departure" ? "departure" : "landing"} is recorded.</p>}
               {invoice.status === "issued" && invoice.pricing &&
                 <CreditNotes invoice={invoice} pricing={invoice.pricing} path={`${path}/${invoice.id}/credit-notes`}
-                  onIssued={refresh} />}
-              {invoice.status === "issued" && balance !== undefined && <p>{balanceLabel(balance, invoice.currency)}</p>}
-              {invoice.status === "issued" && balance !== undefined && balance > 0 && <PaymentForm currency={invoice.currency} busy={busy}
-                record={(input) => command(`${invoice.id}/payments`, "Payment recorded.", input)} />}
+                  timezone={timezone} onIssued={refresh} />}
+              {invoice.status === "issued" && balance !== undefined && <Section title="Payments and balance">
+                <p className="num">{balanceLabel(balance, invoice.currency)}</p>
+                {balance > 0 && <PaymentForm currency={invoice.currency} busy={busy}
+                  record={(input) => command(`${invoice.id}/payments`, "Payment recorded.", input)} />}
+              </Section>}
             </div>
           </details>
         );
@@ -178,6 +179,11 @@ function InvoiceList({ airportId }: { airportId: string }) {
     </Section>
   </>;
 }
+
+const operatorBalanceColumns: Column<BillingBalances["operators"][number]>[] = [
+  { key: "operator", header: "Operator", rowHeader: true, cell: ({ operatorName }) => operatorName },
+  { key: "balance", header: "Balance", numeric: true, cell: ({ balanceMinor, currency }) => balanceLabel(BigInt(balanceMinor), currency) },
+];
 
 type Command = (path: string, notice: string, body?: unknown) => Promise<boolean>;
 

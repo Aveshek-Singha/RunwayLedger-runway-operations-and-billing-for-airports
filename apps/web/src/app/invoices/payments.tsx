@@ -1,6 +1,8 @@
 import { type FormEvent, useState } from "react";
 import { recordPaymentSchema, type RecordedPayment, type RecordPaymentInput } from "@runwayledger/contracts";
+import { Button, ErrorState, TextField } from "@runwayledger/ui";
 import { issueMessages } from "@/lib/api";
+import screenStyles from "../screen.module.css";
 import { formatMinor, parseMinor } from "./invoice-money";
 
 export function balanceLabel(balanceMinor: number | bigint, currency: string): string {
@@ -34,14 +36,14 @@ export function PaymentForm({ currency, busy, record }: {
     if (await record(parsed.data)) form.reset();
   }
 
-  return <form onSubmit={submit}>
-    {error && <p role="alert">{error}</p>}
-    <fieldset disabled={busy}>
+  return <form className={screenStyles.form} aria-label="Record payment" onSubmit={submit}>
+    {error && <ErrorState title="Payment not recorded" message={error} />}
+    <fieldset className={screenStyles.fields} disabled={busy}>
       <legend>Record payment</legend>
-      <label>Amount in {currency} <input name="amount" required inputMode="decimal" /></label>
-      <label>Method <input name="method" required maxLength={80} /></label>
-      <label>Reference <input name="reference" required maxLength={160} /></label>
-      <button type="submit">Record payment</button>
+      <TextField label={`Amount in ${currency}`} name="amount" required inputMode="decimal" />
+      <TextField label="Method" name="method" required maxLength={80} />
+      <TextField label="Reference" name="reference" required maxLength={160} />
+      <div><Button type="submit" busy={busy}>Record payment</Button></div>
     </fieldset>
   </form>;
 }
