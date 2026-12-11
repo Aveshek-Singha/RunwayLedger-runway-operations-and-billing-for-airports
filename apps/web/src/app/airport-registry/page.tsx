@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { Button, type Column, DataTable, ErrorState, LoadingState, SelectField, Tabs, TextField, useToast } from "@runwayledger/ui";
+import { DestructiveAction } from "../destructive-action";
+import { Screen, Section } from "../screen";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import {
   AIRPORT_ADMIN_ROLE,
@@ -15,7 +18,7 @@ import {
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import styles from "../configuration/configuration.module.css";
+import styles from "../screen.module.css";
 
 type RecordStatus = { id: string; retiredAt: string | null };
 type Registry = { stands: Stand[]; operators: Operator[]; aircraft: Aircraft[]; aircraftTypes: AircraftType[] };
@@ -29,11 +32,9 @@ export default function AirportRegistryPage() {
   const role = authClient.useActiveMemberRole();
 
   return (
-    <main className={styles.page}>
-      <Link href="/">Home</Link>
-      <h1>Stands, Operators and aircraft</h1>
+    <Screen title="Stands, Operators and aircraft">
       {session.isPending || airport.isPending || role.isPending ? (
-        <p>Loading Airport access…</p>
+        <LoadingState label="Loading Airport access…" />
       ) : session.data && airport.data && role.data?.role === AIRPORT_ADMIN_ROLE ? (
         <AirportRegistry
           key={`${airport.data.id}:${session.data.user.id}`}
@@ -43,7 +44,7 @@ export default function AirportRegistryPage() {
       ) : (
         <p>Only an Airport Admin can manage records at the active Airport.</p>
       )}
-    </main>
+    </Screen>
   );
 }
 
@@ -58,6 +59,8 @@ function AirportRegistry({ airportId, airportName }: { airportId: string; airpor
   const [registry, setRegistry] = useState<Registry>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [selected, setSelected] = useState("stands");
 
   useEffect(() => {
     let cancelled = false;
@@ -72,7 +75,7 @@ function AirportRegistry({ airportId, airportName }: { airportId: string; airpor
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load Airport records.");
     });
     return () => { cancelled = true; };
-  }, [path]);
+  }, [path, attempt]);
 
   const save: Save = async (resource, command, method, body) => {
     setPending(true);
@@ -87,72 +90,110 @@ function AirportRegistry({ airportId, airportName }: { airportId: string; airpor
     }
   };
 
-  if (error) return <p role="alert">{error}</p>;
-  if (!registry) return <p>Loading Airport records…</p>;
+  if (error) return <ErrorState title="Could not load Airport records" message={error} onRetry={() => {
+    setError(undefined);
+    setAttempt((value) => value + 1);
+  }} />;
+  if (!registry) return <LoadingState label="Loading Airport records…" />;
 
   const activeOperators = registry.operators.filter((operator) => !operator.retiredAt);
   const canRegisterAircraft = activeOperators.length > 0 && registry.aircraftTypes.length > 0;
 
+  const standColumns: Column<Stand>[] = [
+    { key: "stand", header: "Stand", rowHeader: true, cell: (stand) => stand.designator },
+  ];
+  const operatorColumns: Column<Operator>[] = [
+    { key: "operator", header: "Operator", rowHeader: true, cell: (operator) => operator.name },
+    { key: "codes", header: "ICAO / IATA", cell: (operator) => [operator.icaoCode, operator.iataCode].filter(Boolean).join(" / ") },
+    { key: "currency", header: "Billing currency", cell: (operator) => operator.billingCurrency },
+    { key: "contact", header: "Billing contact", cell: (operator) => <span className={styles.wrap}>{operator.billingContact}</span> },
+  ];
+  const aircraftColumns: Column<Aircraft>[] = [
+    { key: "registration", header: "Registration", rowHeader: true, cell: (aircraft) => aircraft.registration },
+    { key: "type", header: "Aircraft type", cell: (aircraft) => registry.aircraftTypes.find((item) => item.id === aircraft.aircraftTypeId)?.icaoCode ?? "Unknown Aircraft type" },
+    { key: "operator", header: "Operator", cell: (aircraft) => registry.operators.find((item) => item.id === aircraft.operatorId)?.name ?? "Unknown Operator" },
+  ];
+
+  // Keep each editor mounted when switching registry tabs so its draft survives.
+  const panels = (
+    <>
+      <div hidden={selected !== "stands"}>
+        <RegistrySection
+          title="Stands" label="stand" resource="stands" rows={registry.stands} columns={standColumns} pending={pending} save={save}
+          describe={(stand) => stand.designator}
+          parse={(data) => standInputSchema.safeParse({ designator: data.get("designator") })}
+          fields={(stand) => <TextField label="Designator" name="designator" defaultValue={stand?.designator} required />}
+        />
+      </div>
+      <div hidden={selected !== "operators"}>
+        <RegistrySection
+          title="Operators" label="Operator" resource="operators" rows={registry.operators} columns={operatorColumns} pending={pending} save={save}
+          describe={(operator) => `${operator.name} (${operator.icaoCode}${operator.iataCode ? ` / ${operator.iataCode}` : ""}) · ${operator.billingCurrency} · ${operator.billingContact}`}
+          parse={(data) => operatorInputSchema.safeParse({
+            name: data.get("name"),
+            icaoCode: data.get("icaoCode"),
+            iataCode: data.get("iataCode") || null,
+            billingContact: data.get("billingContact"),
+            type: data.get("type"),
+            billingCurrency: data.get("billingCurrency") || null,
+          })}
+          fields={(operator) => <OperatorFields operator={operator} />}
+        />
+      </div>
+      <div hidden={selected !== "aircraft"}>
+        <RegistrySection
+          title="Aircraft" label="aircraft" resource="aircraft" rows={registry.aircraft} columns={aircraftColumns} pending={pending} save={save}
+          describe={(aircraft) => {
+            const type = registry.aircraftTypes.find((item) => item.id === aircraft.aircraftTypeId);
+            const operator = registry.operators.find((item) => item.id === aircraft.operatorId);
+            return `${aircraft.registration} · ${type?.icaoCode ?? "Unknown Aircraft type"} · ${operator?.name ?? "Unknown Operator"}`;
+          }}
+          createDisabled={!canRegisterAircraft}
+          parse={(data) => aircraftInputSchema.safeParse({
+            registration: data.get("registration"),
+            aircraftTypeId: data.get("aircraftTypeId"),
+            operatorId: data.get("operatorId"),
+          })}
+          fields={(aircraft) => (
+            <>
+              <TextField label="Registration" name="registration" defaultValue={aircraft?.registration} required />
+              <SelectField
+                label="Aircraft type"
+                name="aircraftTypeId"
+                defaultValue={aircraft?.aircraftTypeId ?? ""}
+                required
+                placeholder="Choose an Aircraft type"
+                options={registry.aircraftTypes.map((type) => ({ value: type.id, label: `${type.icaoCode}, ${type.category}` }))}
+              />
+              <SelectField
+                label="Operator"
+                name="operatorId"
+                defaultValue={aircraft?.operatorId ?? ""}
+                required
+                placeholder="Choose an Operator"
+                options={activeOperators.map((operator) => ({ value: operator.id, label: `${operator.name} (${operator.icaoCode})` }))}
+              />
+            </>
+          )}
+        />
+        {!canRegisterAircraft && <p>Aircraft registration requires an active Operator and an Aircraft type.</p>}
+      </div>
+    </>
+  );
+
   return (
     <>
-      <p>{airportName} · <Link href="/configuration#audit-log">Airport audit log</Link></p>
-      <RegistrySection
-        title="Stands" label="stand" resource="stands" rows={registry.stands} pending={pending} save={save}
-        describe={(stand) => stand.designator}
-        parse={(data) => standInputSchema.safeParse({ designator: data.get("designator") })}
-        fields={(stand) => <label>Designator <input name="designator" defaultValue={stand?.designator} required /></label>}
-      />
-      <RegistrySection
-        title="Operators" label="Operator" resource="operators" rows={registry.operators} pending={pending} save={save}
-        describe={(operator) => `${operator.name} (${operator.icaoCode}${operator.iataCode ? ` / ${operator.iataCode}` : ""}) · ${operator.billingCurrency} · ${operator.billingContact}`}
-        parse={(data) => operatorInputSchema.safeParse({
-          name: data.get("name"),
-          icaoCode: data.get("icaoCode"),
-          iataCode: data.get("iataCode") || null,
-          billingContact: data.get("billingContact"),
-          type: data.get("type"),
-          billingCurrency: data.get("billingCurrency") || null,
-        })}
-        fields={(operator) => <OperatorFields operator={operator} />}
-      />
-      <RegistrySection
-        title="Aircraft" label="aircraft" resource="aircraft" rows={registry.aircraft} pending={pending} save={save}
-        describe={(aircraft) => {
-          const type = registry.aircraftTypes.find((item) => item.id === aircraft.aircraftTypeId);
-          const operator = registry.operators.find((item) => item.id === aircraft.operatorId);
-          return `${aircraft.registration} · ${type?.icaoCode ?? "Unknown Aircraft type"} · ${operator?.name ?? "Unknown Operator"}`;
-        }}
-        createDisabled={!canRegisterAircraft}
-        parse={(data) => aircraftInputSchema.safeParse({
-          registration: data.get("registration"),
-          aircraftTypeId: data.get("aircraftTypeId"),
-          operatorId: data.get("operatorId"),
-        })}
-        fields={(aircraft) => (
-          <>
-            <label>Registration <input name="registration" defaultValue={aircraft?.registration} required /></label>
-            <label>
-              Aircraft type{" "}
-              <select name="aircraftTypeId" defaultValue={aircraft?.aircraftTypeId ?? ""} required>
-                <option value="" disabled>Choose an Aircraft type</option>
-                {registry.aircraftTypes.map((type) => (
-                  <option key={type.id} value={type.id}>{type.icaoCode} · {type.category}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Operator{" "}
-              <select name="operatorId" defaultValue={aircraft?.operatorId ?? ""} required>
-                <option value="" disabled>Choose an Operator</option>
-                {activeOperators.map((operator) => (
-                  <option key={operator.id} value={operator.id}>{operator.name} ({operator.icaoCode})</option>
-                ))}
-              </select>
-            </label>
-          </>
-        )}
-      />
-      {!canRegisterAircraft && <p>Aircraft registration requires an active Operator and an Aircraft type.</p>}
+      <div className={styles.meta}>
+        <span>{airportName}</span>
+        <Link href="/configuration#audit-log">Airport audit log</Link>
+      </div>
+      <Section title="Registry">
+        <Tabs label="Registry" value={selected} onChange={setSelected} tabs={[
+          { id: "stands", label: "Stands", content: panels },
+          { id: "operators", label: "Operators", content: panels },
+          { id: "aircraft", label: "Aircraft", content: panels },
+        ]} />
+      </Section>
     </>
   );
 }
@@ -160,35 +201,37 @@ function AirportRegistry({ airportId, airportName }: { airportId: string; airpor
 function OperatorFields({ operator }: { operator?: Operator }) {
   return (
     <>
-      <label>Name <input name="name" defaultValue={operator?.name} required /></label>
-      <label>ICAO code <input name="icaoCode" defaultValue={operator?.icaoCode} minLength={3} maxLength={3} required /></label>
-      <label>IATA code (optional) <input name="iataCode" defaultValue={operator?.iataCode ?? ""} maxLength={2} /></label>
-      <label>Billing contact <input name="billingContact" defaultValue={operator?.billingContact} required /></label>
-      <label>
-        Operator type{" "}
-        <select name="type" defaultValue={operator?.type ?? "domestic"}>
-          <option value="domestic">Domestic</option>
-          <option value="international">International</option>
-        </select>
-      </label>
-      <label>
-        Billing currency{" "}
-        <select name="billingCurrency" defaultValue={operator?.billingCurrency ?? ""}>
-          <option value="">Default for Operator type</option>
-          {BILLING_CURRENCIES.map((currency) => <option key={currency}>{currency}</option>)}
-        </select>
-      </label>
+      <TextField label="Name" name="name" defaultValue={operator?.name} required />
+      <TextField label="ICAO code" name="icaoCode" defaultValue={operator?.icaoCode} minLength={3} maxLength={3} required />
+      <TextField label="IATA code (optional)" name="iataCode" defaultValue={operator?.iataCode ?? ""} maxLength={2} />
+      <TextField label="Billing contact" name="billingContact" defaultValue={operator?.billingContact} required />
+      <SelectField
+        label="Operator type"
+        name="type"
+        defaultValue={operator?.type ?? "domestic"}
+        options={[{ value: "domestic", label: "Domestic" }, { value: "international", label: "International" }]}
+      />
+      <SelectField
+        label="Billing currency"
+        name="billingCurrency"
+        defaultValue={operator?.billingCurrency ?? ""}
+        options={[
+          { value: "", label: "Default for Operator type" },
+          ...BILLING_CURRENCIES.map((currency) => ({ value: currency, label: currency })),
+        ]}
+      />
     </>
   );
 }
 
 function RegistrySection<T extends RecordStatus>({
-  title, label, resource, rows, pending, save, describe, parse, fields, createDisabled = false,
+  title, label, resource, rows, columns, pending, save, describe, parse, fields, createDisabled = false,
 }: {
   title: string;
   label: string;
   resource: Resource;
   rows: T[];
+  columns: Column<T>[];
   pending: boolean;
   save: Save;
   describe: (record: T) => string;
@@ -197,7 +240,7 @@ function RegistrySection<T extends RecordStatus>({
   createDisabled?: boolean;
 }) {
   const [editingId, setEditingId] = useState<string>();
-  const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>();
+  const toast = useToast();
   const active = rows.filter((row) => !row.retiredAt);
   const retired = rows.filter((row) => row.retiredAt);
   const editing = active.find((row) => row.id === editingId);
@@ -207,16 +250,16 @@ function RegistrySection<T extends RecordStatus>({
     const form = event.currentTarget;
     const parsed = parse(new FormData(form));
     if (!parsed.success) {
-      setFeedback({ message: issueMessages(parsed.error.issues), error: true });
+      toast.show({ title: issueMessages(parsed.error.issues), tone: "error" });
       return;
     }
     try {
       await save(resource, editing ? `/${editing.id}` : "", editing ? "PATCH" : "POST", parsed.data);
-      setFeedback({ message: editing ? "Changes saved." : "Record added." });
+      toast.show({ title: editing ? "Changes saved." : "Record added." });
       setEditingId(undefined);
       if (!editing) form.reset();
     } catch (cause) {
-      setFeedback({ message: cause instanceof Error ? cause.message : "Could not save the record.", error: true });
+      toast.show({ title: cause instanceof Error ? cause.message : "Could not save the record.", tone: "error" });
     }
   }
 
@@ -224,47 +267,57 @@ function RegistrySection<T extends RecordStatus>({
     try {
       await save(resource, `/${row.id}/retire`, "POST");
       if (editingId === row.id) setEditingId(undefined);
-      setFeedback({ message: "Record retired." });
+      toast.show({ title: "Record retired." });
     } catch (cause) {
-      setFeedback({ message: cause instanceof Error ? cause.message : "Could not retire the record.", error: true });
+      toast.show({ title: cause instanceof Error ? cause.message : "Could not retire the record.", tone: "error" });
     }
   }
 
   return (
-    <section className={styles.section}>
-      <h2>{title}</h2>
-      {feedback && <p role={feedback.error ? "alert" : "status"}>{feedback.message}</p>}
-      {active.length ? (
-        <ul className={styles.rows}>
-          {active.map((row) => (
-            <li key={row.id}>
-              <span>{describe(row)}</span>
-              <button type="button" disabled={pending} aria-label={`Edit ${describe(row)}`} onClick={() => setEditingId(row.id)}>
-                Edit
-              </button>
-              <button type="button" disabled={pending} aria-label={`Retire ${describe(row)}`} onClick={() => void retire(row)}>
-                Retire
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : <p>No active records.</p>}
+    <div className={styles.stack}>
+      <DataTable
+        caption={title}
+        columns={columns}
+        rowKey={(record) => record.id}
+        state={{ status: "ready", rows: active }}
+        empty={{ title: "No active records.", description: createDisabled ? "Add an active Operator and an Aircraft type first." : "Add a record below." }}
+        rowActions={(row) => (
+          <div className={styles.actions}>
+            <Button type="button" size="small" disabled={pending} aria-label={`Edit ${describe(row)}`} onClick={() => setEditingId(row.id)}>
+              Edit
+            </Button>
+            <DestructiveAction
+              size="small"
+              disabled={pending}
+              aria-label={`Retire ${describe(row)}`}
+              title={`Retire ${describe(row)}?`}
+              confirmLabel="Retire record"
+              description="The record will be hidden from new work. Its history is kept."
+              onClick={() => void retire(row)}
+            >
+              Retire
+            </DestructiveAction>
+          </div>
+        )}
+      />
       {retired.length > 0 && (
         <details>
-          <summary>Retired {title.toLowerCase()}</summary>
-          <ul>{retired.map((row) => <li key={row.id}>{describe(row)}</li>)}</ul>
+          <summary className={styles.disclosure}>Retired {title.toLowerCase()}</summary>
+          <DataTable caption={`Retired ${title.toLowerCase()}`} columns={columns} state={{ status: "ready", rows: retired }} rowKey={(record) => record.id} />
         </details>
       )}
       {(editing || !createDisabled) && (
-        <form key={editing?.id ?? "create"} onSubmit={(event) => void submit(event)}>
+        <form className={styles.form} key={editing?.id ?? "create"} onSubmit={(event) => void submit(event)}>
           <h3>{editing ? `Edit ${label}` : `Add ${label === "stand" ? "a" : "an"} ${label}`}</h3>
-          <fieldset className={styles.controls} disabled={pending}>
+          <fieldset className={styles.fields} disabled={pending}>
             {fields(editing)}
-            <button type="submit">{editing ? "Save changes" : "Add record"}</button>
-            {editing && <button type="button" onClick={() => setEditingId(undefined)}>Cancel</button>}
           </fieldset>
+          <div className={styles.actions}>
+            <Button type="submit" variant="primary" disabled={pending}>{editing ? "Save changes" : "Add record"}</Button>
+            {editing && <Button type="button" disabled={pending} onClick={() => setEditingId(undefined)}>Cancel</Button>}
+          </div>
         </form>
       )}
-    </section>
+    </div>
   );
 }

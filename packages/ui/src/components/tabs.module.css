@@ -22,7 +22,6 @@
   font: 500 var(--text-sm) / 1 var(--font-body);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--dur-micro) steps(1), color var(--dur-micro) steps(1);
 }
 
 .tab[aria-selected="true"] {
@@ -47,7 +46,7 @@
   outline-color: var(--color-accent-2);
 }
 
-.tab:active {
+.tab:not([aria-selected="true"]):active {
   background: var(--color-paper-2);
 }
 
