@@ -1,0 +1,45 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 1/3) · posture: committed · system: packages/ui/src/styles/index.css and design.md · v2.0.0 */
+.header {
+  display: grid;
+  gap: var(--space-xs);
+  padding-block-end: var(--space-md);
+  margin-block-end: var(--space-lg);
+  border-block-end: var(--rule-bar) solid var(--color-ink);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-lg);
+}
+
+.titles {
+  display: grid;
+  gap: var(--space-2xs);
+  min-inline-size: 0;
+}
+
+.description {
+  max-inline-size: 65ch;
+  color: var(--color-ink-2);
+}
+
+.meta {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.title {
+  max-inline-size: 30ch;
+  font-size: var(--text-display);
+  line-height: 1.05;
+}

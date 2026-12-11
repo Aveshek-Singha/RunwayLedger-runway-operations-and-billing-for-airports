@@ -1,0 +1,75 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 1/3) · posture: committed · system: packages/ui/src/styles/index.css and design.md · v2.0.0 */
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+  font-size: var(--text-sm);
+}
+
+.label {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.control {
+  position: relative;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 16rem;
+}
+
+.select {
+  appearance: none;
+  inline-size: 100%;
+  max-inline-size: 16rem;
+  min-block-size: var(--hit);
+  padding: 0 var(--space-xl) 0 var(--space-sm);
+  border: var(--rule-bar) solid var(--color-paper);
+  border-radius: var(--radius-card);
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font: 800 var(--text-sm) / 1 var(--font-body);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.select:focus-visible {
+  outline: 2px solid var(--color-accent-2);
+  outline-offset: 2px;
+}
+
+.select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .select:not(:disabled):hover {
+    background: var(--color-ink-2);
+  }
+}
+
+.chevron {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-sm);
+  margin-block: auto;
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  border-inline-end: var(--rule-bar) solid var(--color-paper);
+  border-block-end: var(--rule-bar) solid var(--color-paper);
+  transform: translateY(-25%) rotate(45deg);
+  pointer-events: none;
+}
+
+.note {
+  font-size: var(--text-sm);
+}
+
+.error {
+  padding-inline-start: var(--space-xs);
+  border-inline-start: var(--rule-bar) solid var(--color-error-on-ink);
+  color: var(--color-error-on-ink);
+  font-size: var(--text-sm);
+}

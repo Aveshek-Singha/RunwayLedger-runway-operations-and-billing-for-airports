@@ -1,0 +1,103 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 1/3) · posture: committed · system: packages/ui/src/styles/index.css and design.md · v2.0.0 */
+.region {
+  position: fixed;
+  inset-block-end: var(--space-md);
+  inset-inline-end: var(--space-md);
+  z-index: var(--z-toast);
+  display: grid;
+  gap: var(--space-xs);
+  inline-size: min(26rem, calc(100% - 2 * var(--space-md)));
+  pointer-events: none;
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.stack:empty {
+  display: none;
+}
+
+.toast {
+  --ring: var(--color-accent-2);
+  --on-surface: var(--color-paper);
+  --surface-hover: var(--color-ink-2);
+  --surface: var(--color-ink);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--rule-bar) solid var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-paper);
+  box-shadow: var(--shadow-card);
+  pointer-events: auto;
+}
+
+.error {
+  border-color: var(--color-error);
+  --ring: var(--color-focus);
+  --on-surface: var(--color-ink);
+  --surface-hover: var(--color-paper-2);
+  --surface: var(--color-paper-3);
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+}
+
+.title {
+  font-weight: 800;
+  font-size: var(--text-sm);
+}
+
+.error .title {
+  color: var(--color-error);
+}
+
+.description {
+  font-size: var(--text-sm);
+}
+
+.dismiss {
+  position: relative;
+  min-block-size: var(--control-h-s);
+  padding: 0 var(--space-xs);
+  border: var(--rule-hair) solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: 500 var(--text-xs) / 1 var(--font-body);
+  cursor: pointer;
+}
+
+.dismiss::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--control-h-s) - var(--hit)) / 2) 0;
+}
+
+@media (hover: hover) {
+  .dismiss:hover {
+    background: var(--color-ink-2);
+    color: var(--color-paper);
+  }
+}
+
+.dismiss:focus-visible {
+  outline: 2px solid var(--color-accent-2);
+  outline-offset: 2px;
+}
+
+.error .dismiss:focus-visible {
+  outline-color: var(--ring);
+}
+
+.dismiss:active {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dismiss:active {
+    transform: none;
+  }
+}

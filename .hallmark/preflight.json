@@ -1,0 +1,16 @@
+{
+  "scanned": "2026-12-10",
+  "findings": {
+    "design_md": "none at repo root",
+    "brand": "none (.hallmark/brand-spec.md absent; RunwayLedger is the product's own name)",
+    "fonts": "none declared; apps/web/src/app/layout.tsx loads no font, pages use the browser default",
+    "palette": "no tokens; one literal grey #b5bcc5 in apps/web/src/app/arrivals/arrivals.module.css L13",
+    "motion": "no motion library (apps/web/package.json)",
+    "spacing": "ad hoc rem values per CSS module (0.25rem to 2rem)",
+    "controls": "min-height 2.75rem (44px) on inputs and buttons (arrivals.module.css L46)",
+    "framework": "Next.js 16.5.1 app router, React 19.3.1, plain CSS modules, no Tailwind",
+    "product": "apps/web needs the API and a signed-in Airport user; the preview app (apps/ui-preview) is where screens render without either"
+  },
+  "preserve": ["plain CSS modules and custom properties", "44px hit targets (40px controls with a 44px hit area; 44px tall on touch screens)", "GLOSSARY.md terms and state labels from packages/contracts"],
+  "introduce": ["theme tokens and base styles in packages/ui/src/styles", "app-screen type scale", "component states", "design.md lock (written)"]
+}
