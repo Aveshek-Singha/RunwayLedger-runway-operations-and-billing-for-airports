@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query, StreamableFile } f
 import {
   type AddInvoiceLineInput, type InvoiceListQuery, type RemoveInvoiceLineInput,
   addInvoiceLineSchema, invoiceListQuerySchema, removeInvoiceLineSchema, type IssueCreditNoteInput, issueCreditNoteSchema,
+  recordPaymentSchema, type RecordPaymentInput,
 } from "@runwayledger/contracts";
 import { RequireAirportRoles } from "../airports/airport-role.guard";
 import { AuditActorId } from "../audit/audit-log";
@@ -9,12 +10,30 @@ import { ZodBody } from "../common/zod-body.pipe";
 import { type ActiveAirport, AirportScoped, CurrentAirport } from "../tenancy";
 import { InvoicesService } from "./invoices.service";
 import { CreditNotesService } from "./credit-notes.service";
+import { PaymentsService } from "./payments.service";
 
 @RequireAirportRoles("finance")
 @AirportScoped()
 @Controller("airports/:airportId/invoices")
 export class InvoicesController {
-  constructor(private readonly invoices: InvoicesService, private readonly creditNotes: CreditNotesService) {}
+  constructor(
+    private readonly invoices: InvoicesService,
+    private readonly creditNotes: CreditNotesService,
+    private readonly payments: PaymentsService,
+  ) {}
+
+  @Post(":id/payments")
+  recordPayment(
+    @CurrentAirport() airport: ActiveAirport, @Param("id") id: string, @AuditActorId() actorId: string,
+    @Body(new ZodBody(recordPaymentSchema)) input: RecordPaymentInput,
+  ) {
+    return this.payments.record(airport.id, id, actorId, input);
+  }
+
+  @Get("balances")
+  balances(@CurrentAirport() airport: ActiveAirport) {
+    return this.payments.balances(airport.id);
+  }
 
   @Get()
   list(

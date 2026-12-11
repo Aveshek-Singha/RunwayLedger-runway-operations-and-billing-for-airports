@@ -425,6 +425,7 @@ model Invoice {
   movement      Movement       @relation(fields: [airportId, movementId], references: [airportId, id], onDelete: Restrict)
   tariffVersion TariffVersion? @relation(fields: [airportId, tariffVersionId], references: [airportId, id], onDelete: Restrict)
   creditNotes   CreditNote[]
+  payments      Payment[]
 
   @@unique([airportId, movementId])
   @@unique([airportId, id])
@@ -448,6 +449,22 @@ model CreditNote {
   @@unique([airportId, creditNoteNumber])
   @@index([airportId, invoiceId])
   @@map("credit_notes")
+}
+
+model Payment {
+  id           String   @id @default(uuid())
+  airportId    String   @map("airport_id")
+  invoiceId    String   @map("invoice_id")
+  amountMinor  BigInt   @map("amount_minor")
+  method       String
+  reference    String
+  recordedAt   DateTime @default(now()) @map("recorded_at")
+  recordedById String   @map("recorded_by_id")
+
+  invoice Invoice @relation(fields: [airportId, invoiceId], references: [airportId, id], onDelete: Restrict)
+
+  @@index([airportId, invoiceId])
+  @@map("payments")
 }
 
 model MovementEntry {
