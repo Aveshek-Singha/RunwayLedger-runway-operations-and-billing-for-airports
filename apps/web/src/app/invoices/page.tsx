@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
-  addInvoiceLineSchema, type Airport, type DraftInvoice, type InvoicePricing, removeInvoiceLineSchema,
+  addInvoiceLineSchema, type Airport, type BillingBalances, type DraftInvoice, type InvoicePricing, removeInvoiceLineSchema,
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
 import { apiUrl } from "@/lib/api-status";
@@ -11,6 +11,7 @@ import { authClient } from "@/lib/auth-client";
 import { filterInvoices, type InvoiceFilters } from "./invoice-filters";
 import { CreditNotes } from "./credit-notes";
 import { formatMinor, parseMinor } from "./invoice-money";
+import { balanceLabel, PaymentForm } from "./payments";
 import styles from "./invoices.module.css";
 
 /** How each kind of Movement reads on an Invoice. */
@@ -36,6 +37,7 @@ export default function InvoicesPage() {
 function InvoiceList({ airportId }: { airportId: string }) {
   const path = `/airports/${airportId}/invoices`;
   const [rows, setRows] = useState<DraftInvoice[]>();
+  const [balances, setBalances] = useState<BillingBalances>();
   const [timezone, setTimezone] = useState("UTC");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,13 +46,16 @@ function InvoiceList({ airportId }: { airportId: string }) {
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [invoices, airport] = await Promise.all([
+      const [invoices, airport, currentBalances] = await Promise.all([
         api<DraftInvoice[]>(path), api<Airport>(`/airports/${airportId}`),
+        api<BillingBalances>(`${path}/balances`),
       ]);
       if (!invoices.ok) throw new Error(invoices.message);
       if (!airport.ok) throw new Error(airport.message);
+      if (!currentBalances.ok) throw new Error(currentBalances.message);
       if (signal?.aborted) return;
       setRows(invoices.data);
+      setBalances(currentBalances.data);
       setTimezone(airport.data.timezone);
       setError("");
     } catch (issue) {
@@ -85,11 +90,20 @@ function InvoiceList({ airportId }: { airportId: string }) {
   const operators = [...new Map((rows ?? []).map((invoice) => [invoice.operatorId, invoice.operatorName])).entries()]
     .sort((left, right) => left[1].localeCompare(right[1]));
   const visibleRows = rows ? filterInvoices(rows, filters, timezone) : undefined;
+  const invoiceBalances = new Map(balances?.invoices.map((invoice) => [invoice.invoiceId, invoice.balanceMinor]));
 
   return <>
     <button type="button" disabled={busy} onClick={() => void refresh()}>Refresh Invoices</button>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
+    {!!balances?.operators.length && <details className={styles.invoice}>
+      <summary>Operator balances</summary>
+      <ul>
+        {balances.operators.map(({ operatorId, operatorName, currency, balanceMinor }) => (
+          <li key={`${operatorId}:${currency}`}>{operatorName} · {balanceLabel(BigInt(balanceMinor), currency)}</li>
+        ))}
+      </ul>
+    </details>}
     <fieldset className={styles.filters} disabled={!rows}>
       <legend>Filter Invoices</legend>
       <label>Status
@@ -116,8 +130,9 @@ function InvoiceList({ airportId }: { airportId: string }) {
     {!rows && !error && <p>Loading Invoices…</p>}
     {rows?.length === 0 && <p>No Invoices yet.</p>}
     {rows && visibleRows?.length === 0 && rows.length > 0 && <p>No Invoices match these filters.</p>}
-    {visibleRows?.map((invoice) => (
-      <details className={styles.invoice} key={invoice.id}>
+    {visibleRows?.map((invoice) => {
+      const balance = invoiceBalances.get(invoice.id);
+      return <details className={styles.invoice} key={invoice.id}>
         <summary>
           {invoice.flightNumber} · {invoice.operatorName} · {directionLabels[invoice.direction]} · {statusLabel(invoice)}
         </summary>
@@ -129,6 +144,9 @@ function InvoiceList({ airportId }: { airportId: string }) {
             ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone })
               .format(new Date(invoice.issuedAt)) : ""}</p>
           <p><a href={apiUrl(`${path}/${invoice.id}/pdf`)}>Download Invoice PDF</a></p>
+          {balance !== undefined && <p>{balanceLabel(balance, invoice.currency)}</p>}
+          {balance !== undefined && balance > 0 && <PaymentForm currency={invoice.currency} busy={busy}
+            record={(input) => command(`${invoice.id}/payments`, "Payment recorded.", input)} />}
         </>}
         {invoice.status === "draft" && <p><button type="button" disabled={busy}
           onClick={() => void command(`${invoice.id}/issue`, "Invoice issued.")}>Issue Invoice</button></p>}
@@ -136,9 +154,10 @@ function InvoiceList({ airportId }: { airportId: string }) {
           editable={invoice.status === "draft"} busy={busy} command={command} />
           : <p>Waiting for pricing. The {invoice.direction === "departure" ? "departure" : "landing"} is recorded.</p>}
         {invoice.status === "issued" && invoice.pricing &&
-          <CreditNotes invoice={invoice} pricing={invoice.pricing} path={`${path}/${invoice.id}/credit-notes`} />}
-      </details>
-    ))}
+          <CreditNotes invoice={invoice} pricing={invoice.pricing} path={`${path}/${invoice.id}/credit-notes`}
+            onIssued={refresh} />}
+      </details>;
+    })}
   </>;
 }
 

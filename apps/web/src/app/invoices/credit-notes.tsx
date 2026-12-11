@@ -9,10 +9,11 @@ import { formatMinor, parseMinor } from "./invoice-money";
 
 type Mode = IssueCreditNoteInput["mode"];
 
-export function CreditNotes({ invoice, pricing, path }: {
+export function CreditNotes({ invoice, pricing, path, onIssued }: {
   invoice: DraftInvoice;
   pricing: InvoicePricing;
   path: string;
+  onIssued: () => Promise<void>;
 }) {
   const [notes, setNotes] = useState<CreditNote[]>();
   const [mode, setMode] = useState<Mode>("full");
@@ -68,7 +69,7 @@ export function CreditNotes({ invoice, pricing, path }: {
       setNotice(`Credit Note ${result.data.creditNoteNumber} issued.`);
       form.reset();
       setMode("full");
-      await load();
+      await Promise.all([load(), onIssued()]);
     } catch (problem) {
       setFormError(problem instanceof Error ? problem.message : "Could not issue the Credit Note.");
     } finally {
