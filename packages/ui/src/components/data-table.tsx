@@ -155,7 +155,7 @@ export function DataTable<Row>({
       <div className={styles.scroller}>
         <table role="table" className={styles.table} aria-busy={loading || undefined}>
           <caption className={showCaption ? styles.caption : "visually-hidden"}>{caption}</caption>
-          <thead role="rowgroup">
+          <thead role="rowgroup" data-has-sort={Boolean(onSortChange && columns.some((column) => column.sortable))}>
             <tr role="row">
               {columns.map((column) => {
                 const direction = sort?.key === column.key ? sort.direction : undefined;
@@ -165,6 +165,7 @@ export function DataTable<Row>({
                     scope="col"
                     role="columnheader"
                     aria-sort={column.sortable ? (direction ?? "none") : undefined}
+                    data-sort-control={Boolean(column.sortable && onSortChange)}
                     className={cx(styles.th, column.numeric && styles.numeric, column.rowHeader && styles.pinStart)}
                   >
                     {column.sortable && onSortChange ? (

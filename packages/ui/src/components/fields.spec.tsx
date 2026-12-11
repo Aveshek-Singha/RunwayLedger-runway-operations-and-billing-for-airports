@@ -89,6 +89,20 @@ describe("DateTimeField", () => {
     fireEvent.change(screen.getByLabelText("Landing time"), { target: { value: "2026-12-10T10:05" } });
     expect(onChange).toHaveBeenLastCalledWith("2026-12-10T04:05:00.000Z");
   });
+
+  it("keeps a nonexistent wall time visible with a validation error", () => {
+    const onChange = vi.fn();
+    render(<DateTimeField label="Landing time" timeZone="Europe/London" value={null} onChange={onChange} />);
+    const input = screen.getByLabelText("Landing time");
+    fireEvent.change(input, { target: { value: "2026-03-29T01:30" } });
+    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(input).toHaveValue("2026-03-29T01:30");
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription("This date and time does not exist in the Airport's time zone.");
+    fireEvent.change(input, { target: { value: "2026-03-29T02:30" } });
+    expect(onChange).toHaveBeenLastCalledWith("2026-03-29T01:30:00.000Z");
+    expect(input).toBeValid();
+  });
 });
 
 describe("SelectField", () => {

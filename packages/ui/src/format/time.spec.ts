@@ -25,6 +25,12 @@ describe("Airport time", () => {
     expect(fromAirportWallTime("10 Dec", "Asia/Dhaka")).toBeNull();
   });
 
+  it("rejects nonexistent wall times without changing valid times around the clock change", () => {
+    expect(fromAirportWallTime("2026-03-29T01:30", "Europe/London")).toBeNull();
+    expect(fromAirportWallTime("2026-03-29T00:30", "Europe/London")).toBe("2026-03-29T00:30:00.000Z");
+    expect(fromAirportWallTime("2026-03-29T02:30", "Europe/London")).toBe("2026-03-29T01:30:00.000Z");
+  });
+
   it("labels the zone with its UTC offset", () => {
     expect(timeZoneOffsetLabel("Asia/Dhaka", instant)).toBe("UTC+06:00");
   });
