@@ -84,23 +84,39 @@ describe.skipIf(!process.env.DATABASE_URL)("Invoice pricing jobs", () => {
     expect(row?.retry_count).toBe(0);
   }, 30000);
 
-  it("prices a valid Invoice even when an earlier job in the same batch fails", async () => {
+  it("settles successful and failed jobs independently in the same batch", async () => {
     const airportId = randomUUID();
     const failingInvoiceId = randomUUID();
     const validInvoiceId = randomUUID();
 
-    // The failing job is queued first, so it is ahead of the valid one in the batch.
-    await database.run(airportId, (tx) => jobs.enqueue(tx, { airportId, invoiceId: failingInvoiceId }));
-    await database.run(airportId, (tx) => jobs.enqueue(tx, { airportId, invoiceId: validInvoiceId }));
-
+    let releaseFailure!: () => void;
+    const failurePause = new Promise<void>((resolve) => { releaseFailure = resolve; });
+    let failingAttemptStarted = false;
+    const pricedInvoiceIds: string[] = [];
     const original = invoices.pricePending.bind(invoices);
     invoices.pricePending = async (id: string, invoiceId: string) => {
-      if (invoiceId === failingInvoiceId) throw new Error("pricing blew up");
-      return original(id, invoiceId);
+      if (invoiceId === failingInvoiceId) {
+        failingAttemptStarted = true;
+        await failurePause;
+        throw new Error("pricing blew up");
+      }
+      pricedInvoiceIds.push(invoiceId);
+      return true;
     };
     try {
-      // The failing job goes back to the queue for a retry. The point of the case is
-      // that it takes only its own attempt: the healthy job beside it is untouched.
+      // Both rows become visible together. Pause the first failing attempt and prove
+      // the worker claimed both jobs before allowing the batch handler to settle.
+      await database.run(airportId, async (tx) => {
+        await jobs.enqueue(tx, { airportId, invoiceId: failingInvoiceId });
+        await jobs.enqueue(tx, { airportId, invoiceId: validInvoiceId });
+      });
+      await expect.poll(async () => {
+        const rows = await jobsFor(airportId);
+        return failingAttemptStarted && rows.filter((row) => row.state === "active").length;
+      }, { timeout: 15000, interval: 100 }).toBe(2);
+      releaseFailure();
+
+      // The failed job retries, while the successful job completes without a retry.
       await expect.poll(async () => {
         const rows = await jobsFor(airportId);
         const failed = rows.find((row) => row.data.invoiceId === failingInvoiceId);
@@ -114,13 +130,13 @@ describe.skipIf(!process.env.DATABASE_URL)("Invoice pricing jobs", () => {
         return valid?.state ?? "pending";
       }, { timeout: 15000, interval: 100 }).toBe("completed");
     } finally {
+      releaseFailure();
       invoices.pricePending = original;
     }
 
     const rows = await jobsFor(airportId);
     const valid = rows.find((row) => row.data.invoiceId === validInvoiceId);
-    // The healthy job never consumed a retry slot, even though it shared a batch
-    // with a failing one.
     expect(valid?.retry_count).toBe(0);
+    expect(pricedInvoiceIds).toContain(validInvoiceId);
   }, 30000);
 });

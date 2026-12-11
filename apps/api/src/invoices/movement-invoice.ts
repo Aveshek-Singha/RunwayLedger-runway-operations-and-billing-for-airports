@@ -3,8 +3,8 @@ import type { TenantTransaction } from "../tenancy";
 /**
  * Records the pending Invoice for a completed Movement (#15). The Invoice starts out
  * unpriced: the pricing job fills it in with the Tariff version in force at the Movement.
- * One Invoice per Movement: the unique (airport_id, movement_id) index makes a repeated
- * completion a no-op rather than a second Invoice.
+ * One Invoice per Movement: the unique (airport_id, movement_id) index rejects a second
+ * Invoice for the same Movement.
  */
 export async function recordPendingInvoice(
   tx: TenantTransaction,

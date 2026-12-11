@@ -3,7 +3,9 @@ import type { Aircraft, Airport, AirportMember, DraftInvoice, Operator } from "@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { InvoiceJobs } from "./invoice-jobs";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
+import { PrismaService } from "../prisma/prisma.service";
 import { TenantDatabase } from "../tenancy";
+import { INVOICE_PRICING_QUEUE } from "./pricing-queue";
 import {
   addAirportAdmin, type Agent, bootApp, createAirport, ORIGIN, PASSWORD, signIn, signInAsNewSuperAdmin, testEmail,
 } from "../test/http";
@@ -25,6 +27,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
   let now: Date;
   let invoiceJobs: InvoiceJobs;
   let database: TenantDatabase;
+  let prisma: PrismaService;
 
   const airportPath = () => `/airports/${airport.id}`;
   const arrivalsPath = () => `${airportPath()}/arrivals`;
@@ -38,6 +41,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
     app = await bootApp([], (builder) => builder.overrideProvider(ConfigurationClock).useValue({ now: () => now }));
     invoiceJobs = app.get(InvoiceJobs);
     database = app.get(TenantDatabase);
+    prisma = app.get(PrismaService);
     superAdmin = await signInAsNewSuperAdmin(app);
     const response = await superAdmin.post("/aircraft-types").set("Origin", ORIGIN)
       .send({ icaoCode: "QARW", category: "Test aircraft", mtowKg: 20000, seats: 80 }).expect(201);
@@ -288,7 +292,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
     ]);
   }, 30000);
 
-  it("creates only one draft when the departure is recorded twice and the job is replayed", async () => {
+  it("refuses to record an already departed Movement a second time", async () => {
     const money = await finance();
     const { runway, stand } = await setupInfrastructure();
     await configure("tariff-versions", {
@@ -317,12 +321,23 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
     const draft = draftFor(list, departure.id);
     expect(draft.pricing?.totalMinor).toBe(2300);
 
+    const matchingJobs = () => prisma.$queryRaw<{ id: string; state: string }[]>`
+      SELECT id, state
+      FROM pgboss.job
+      WHERE name = ${INVOICE_PRICING_QUEUE} AND data ->> 'invoiceId' = ${draft.id}
+      ORDER BY created_on, id
+    `;
+    const jobsBeforeReplay = await matchingJobs();
+
     // Replay the pricing job for the Invoice that is already priced.
     await database.run(airport.id, (tx) =>
       invoiceJobs.enqueue(tx, { airportId: airport.id, invoiceId: draft.id }));
 
-    // Give the replayed job time to run, then confirm the Invoice was not priced twice.
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    // Wait for a second queue row and for that replay to reach a terminal successful state.
+    await expect.poll(async () => (await matchingJobs()).length, { timeout: 15000, interval: 100 })
+      .toBe(jobsBeforeReplay.length + 1);
+    await expect.poll(async () => (await matchingJobs()).at(-1)?.state ?? "pending", { timeout: 15000, interval: 100 })
+      .toBe("completed");
     const after = (await money.get(invoicesPath()).expect(200)).body as DraftInvoice[];
     const priced = after.filter((invoice) => invoice.movementId === departure.id);
     expect(priced).toHaveLength(1);

@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { randomInt, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { INestApplication, Type } from "@nestjs/common";
 import { Test, type TestingModuleBuilder } from "@nestjs/testing";
 import type { Airport, AirportMember, CreateAirportInput } from "@runwayledger/contracts";
@@ -36,14 +36,30 @@ export function testEmail(label: string): string {
   return `${label}-${unique()}@test.runwayledger.local`;
 }
 
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const letters = (n: number) => Array.from({ length: n }, () => LETTERS[randomInt(26)]).join("");
+/**
+ * An Airport code that cannot collide with another spec file's. The codes are only
+ * three or four letters, and spec files run in parallel against one database, so
+ * random codes collide often enough to fail a run at random.
+ */
+function uniqueCodes(): { icaoCode: string; iataCode: string } {
+  // The whole identifier is hashed first, so the code draws on the hash's full
+  // entropy rather than on a UUID prefix, which repeats far too often.
+  const digest = createHash("sha256").update(randomUUID()).digest();
+  // Each byte is folded into the 26-letter alphabet, so the code uses every letter
+  // and not only the sixteen a hex digit maps to. A three-letter code has just
+  // 17,576 combinations, which is few enough to collide across a test run, so the
+  // IATA code takes a different slice of the hash than the ICAO code.
+  const letters = (length: number, offset: number) =>
+    Array.from({ length }, (_, index) => String.fromCharCode(65 + (digest[offset + index]! % 26))).join("");
+  return { icaoCode: letters(4, 0), iataCode: letters(3, 8) };
+}
 
 export function airportInput(overrides: Partial<CreateAirportInput> = {}): CreateAirportInput {
+  const codes = uniqueCodes();
   return {
     name: `Test Airport ${unique()}`,
-    icaoCode: letters(4),
-    iataCode: letters(3),
+    icaoCode: codes.icaoCode,
+    iataCode: codes.iataCode,
     timezone: "Asia/Dhaka",
     baseCurrency: "BDT",
     vatRateBasisPoints: 1500,
@@ -72,9 +88,18 @@ export async function signInAsNewSuperAdmin(app: INestApplication): Promise<Agen
 }
 
 export async function createAirport(superAdmin: Agent, overrides: Partial<CreateAirportInput> = {}) {
-  const res = await superAdmin.post("/airports").set("Origin", ORIGIN).send(airportInput(overrides));
-  expect(res.status).toBe(201);
-  return res.body as Airport;
+  // A three-letter IATA code has only 17,576 combinations, and a test run creates
+  // about thirty Airports, so a collision is likely enough to fail a run at random.
+  // A conflict means the codes are taken, so the Airport is created again with a
+  // fresh pair. A caller that names its own codes is not retried, because a conflict
+  // there means the test meant to use those codes.
+  const codesAreGiven = overrides.icaoCode !== undefined || overrides.iataCode !== undefined;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const res = await superAdmin.post("/airports").set("Origin", ORIGIN).send(airportInput(overrides));
+    if (res.status === 201) return res.body as Airport;
+    if (res.status !== 409 || codesAreGiven) expect(res.status).toBe(201);
+  }
+  throw new Error("Could not create an Airport with a free ICAO and IATA code");
 }
 
 /** Super Admin adds an Airport Admin (a new user, or an existing one by email). */
