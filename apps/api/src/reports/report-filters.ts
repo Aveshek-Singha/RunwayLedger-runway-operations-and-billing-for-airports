@@ -1,4 +1,5 @@
-import type { ReportQuery } from "@runwayledger/contracts";
+import type { ReportOptions, ReportQuery } from "@runwayledger/contracts";
+import type { TenantTransaction } from "../tenancy";
 
 const dayMs = 86_400_000;
 
@@ -27,4 +28,15 @@ export function airportReportClock(timezone: string) {
 
 export function includesDay(day: string, { from, to }: ReportQuery): boolean {
   return (!from || day >= from) && (!to || day <= to);
+}
+
+export async function reportOptions(tx: TenantTransaction, airportId: string): Promise<ReportOptions> {
+  // Retired records still identify historical Movements.
+  const operators = await tx.operator.findMany({
+    where: { airportId }, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
+  const runways = await tx.runway.findMany({
+    where: { airportId }, select: { id: true, designator: true }, orderBy: { designator: "asc" },
+  });
+  return { operators, runways };
 }

@@ -4,6 +4,9 @@ import { AIRPORT_ADMIN_ROLE } from "./airports";
 export const OPERATIONS_REPORT_ROLES = [AIRPORT_ADMIN_ROLE, "atc", "management"] as const;
 export const operationsReportKind = z.enum(["live-queue", "holding", "movements", "clearances", "peak-traffic"]);
 export type OperationsReportKind = z.infer<typeof operationsReportKind>;
+export const REVENUE_REPORT_ROLES = ["finance", "management"] as const;
+export const revenueReportKind = z.enum(["daily-revenue", "date-range-revenue", "operator-revenue", "aircraft-billing"]);
+export type RevenueReportKind = z.infer<typeof revenueReportKind>;
 export type ReportOptions = {
   operators: { id: string; name: string }[];
   runways: { id: string; designator: string }[];

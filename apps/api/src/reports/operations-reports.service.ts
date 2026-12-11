@@ -5,7 +5,7 @@ import { DeparturesService } from "../arrivals/departures.service";
 import { liveQueue } from "../arrivals/live-queue";
 import type { MovementState, Prisma } from "../generated/prisma/client";
 import { TenantDatabase, type TenantTransaction } from "../tenancy";
-import { airportReportClock, candidateTimes, includesDay } from "./report-filters";
+import { airportReportClock, candidateTimes, includesDay, reportOptions } from "./report-filters";
 
 const completedStates = ["landed", "departed"] as const;
 const movementIdentity = {
@@ -48,16 +48,7 @@ export class OperationsReportsService {
   }
 
   options(airportId: string): Promise<ReportOptions> {
-    return this.database.run(airportId, async (tx) => {
-      // Retired records still identify historical Movements.
-      const operators = await tx.operator.findMany({
-        where: { airportId }, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }],
-      });
-      const runways = await tx.runway.findMany({
-        where: { airportId }, select: { id: true, designator: true }, orderBy: { designator: "asc" },
-      });
-      return { operators, runways };
-    });
+    return this.database.run(airportId, (tx) => reportOptions(tx, airportId));
   }
 
   async queue(airportId: string, query: ReportQuery): Promise<AirportReport> {
