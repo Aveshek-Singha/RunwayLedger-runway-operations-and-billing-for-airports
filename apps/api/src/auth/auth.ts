@@ -48,8 +48,6 @@ export function createAuth(prisma: PrismaClient, env: Env) {
         ? { crossSubDomainCookies: { enabled: true, domain: env.AUTH_COOKIE_DOMAIN } }
         : {}),
     },
-    // Better Auth's built-in rate limiting (in memory, on in production only) guards sign-in until
-    // the Upstash-backed limits arrive with the public demo (#21).
     telemetry: { enabled: false },
     databaseHooks: {
       session: {
