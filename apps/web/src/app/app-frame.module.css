@@ -27,3 +27,21 @@
 .signInError {
   color: var(--color-error);
 }
+
+.demoAirport {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  border: var(--rule-bar) solid var(--color-rule);
+}
+
+.demoAirport legend {
+  padding-inline: var(--space-2xs);
+  font-weight: 500;
+}
+
+.demoRoles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-xs);
+}

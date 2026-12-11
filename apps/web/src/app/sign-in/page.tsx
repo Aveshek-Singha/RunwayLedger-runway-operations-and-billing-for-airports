@@ -2,17 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { Button, TextField } from "@runwayledger/ui";
+import { Button, EmptyState, ErrorState, LoadingState, TextField } from "@runwayledger/ui";
 import type { AirportRole } from "@runwayledger/contracts";
 import { api } from "@/lib/api";
 import { ApiStatusBadge } from "../api-status-badge";
 import { authClient } from "@/lib/auth-client";
 import styles from "../app-frame.module.css";
+import { airportRoleLabels } from "../nav-links";
+import { Section } from "../screen";
 
 type DemoAirport = { iataCode: string; name: string; roles: { role: AirportRole; email: string }[] };
-const roleLabels: Record<AirportRole, string> = {
-  airport_admin: "Airport Admin", atc: "ATC", finance: "Finance", management: "Management",
-};
 const demoPassword = process.env.NEXT_PUBLIC_DEMO_PASSWORD;
 
 export default function SignInPage() {
@@ -64,7 +63,7 @@ export default function SignInPage() {
   return (
     <>
       <h1>Sign in to RunwayLedger</h1>
-      <form className={styles.signInForm} onSubmit={onSubmit}>
+      <form className={styles.signInForm} aria-label="Sign in" onSubmit={onSubmit}>
         <TextField label="Email" name="email" type="email" autoComplete="email" required />
         <TextField label="Password" name="password" type="password" autoComplete="current-password" required />
         {error && <p role="alert" className={styles.signInError}>{error}</p>}
@@ -74,21 +73,34 @@ export default function SignInPage() {
           </Button>
         </div>
       </form>
-      {demoPassword && <section aria-label="Public demo">
-        <h2>Public demo</h2>
-        <ApiStatusBadge />
-        <button type="button" disabled={loadingDemo} onClick={loadDemo}>
-          {loadingDemo ? "Loading demo accounts…" : "Show demo accounts"}
-        </button>
-        {demoError && <p role="alert">{demoError}</p>}
-        {demo?.length === 0 && <p>No demo Airports are available.</p>}
-        {demo?.map(({ iataCode, name, roles }) => <fieldset key={iataCode} disabled={pending}>
-          <legend>{name} ({iataCode})</legend>
-          {roles.map(({ role, email }) => <button key={role} type="button" onClick={() => void signIn(email, demoPassword)}>
-            {roleLabels[role]}
-          </button>)}
-        </fieldset>)}
-      </section>}
+      {demoPassword && (
+        <Section title="Public demo" id="public-demo" description="Choose a sample Airport and a role to try RunwayLedger.">
+          <ApiStatusBadge />
+          {demoError ? (
+            <ErrorState title="Could not load demo accounts" message={demoError} onRetry={() => void loadDemo()} />
+          ) : (
+            <div>
+              <Button type="button" busy={loadingDemo} disabled={loadingDemo} onClick={loadDemo}>
+                {loadingDemo ? "Loading demo accounts…" : "Show demo accounts"}
+              </Button>
+            </div>
+          )}
+          {loadingDemo && <LoadingState label="Loading demo accounts…" lines={2} />}
+          {!loadingDemo && !demoError && demo?.length === 0 && <EmptyState title="No demo Airports are available." />}
+          {demo?.map(({ iataCode, name, roles }) => (
+            <fieldset key={iataCode} className={styles.demoAirport} disabled={pending}>
+              <legend>{name} ({iataCode})</legend>
+              <div className={styles.demoRoles}>
+                {roles.map(({ role, email }) => (
+                  <Button key={role} type="button" onClick={() => void signIn(email, demoPassword)}>
+                    {airportRoleLabels[role]}
+                  </Button>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+        </Section>
+      )}
     </>
   );
 }
