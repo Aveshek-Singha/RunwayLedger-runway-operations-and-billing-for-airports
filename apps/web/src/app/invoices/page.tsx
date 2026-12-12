@@ -168,7 +168,7 @@ function InvoiceList({ airportId }: { airportId: string }) {
                   timezone={timezone} onIssued={refresh} />}
               {invoice.status === "issued" && balance !== undefined && <Section title="Payments and balance">
                 <p className="num">{balanceLabel(balance, invoice.currency)}</p>
-                {balance > 0 && <PaymentForm currency={invoice.currency} busy={busy}
+                {balance > 0 && <PaymentForm invoiceId={invoice.id} currency={invoice.currency} busy={busy}
                   record={(input) => command(`${invoice.id}/payments`, "Payment recorded.", input)} />}
               </Section>}
             </div>
