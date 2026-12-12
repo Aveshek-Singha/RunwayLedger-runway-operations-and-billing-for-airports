@@ -6,11 +6,13 @@
 ARG NODE_VERSION=24
 ARG PNPM_VERSION=12.28.0
 
-FROM node:${NODE_VERSION}-slim AS base
-ARG PNPM_VERSION
+FROM node:${NODE_VERSION}-slim AS runtime-base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates openssl \
     && rm -rf /var/lib/apt/lists/*
+
+FROM runtime-base AS base
+ARG PNPM_VERSION
 RUN npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /repo
 
@@ -34,7 +36,7 @@ FROM base AS prod-deps
 COPY --from=pruner /repo/out/json/ .
 RUN pnpm install --frozen-lockfile --prod
 
-FROM base AS runner
+FROM runtime-base AS runner
 ENV NODE_ENV=production \
     PORT=4000
 WORKDIR /app

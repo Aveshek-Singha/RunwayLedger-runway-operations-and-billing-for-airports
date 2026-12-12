@@ -9,7 +9,7 @@ services:
     dockerfilePath: ./apps/api/Dockerfile
     dockerContext: .
     healthCheckPath: /health/ready
-    preDeployCommand: pnpm --dir /app/apps/api db:migrate
+    preDeployCommand: /app/apps/api/node_modules/.bin/prisma migrate deploy --config /app/apps/api/prisma.config.ts
     envVars:
       - key: NODE_ENV
         sync: false
