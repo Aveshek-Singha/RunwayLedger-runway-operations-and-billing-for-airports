@@ -1,5 +1,8 @@
 import type { INestApplication } from "@nestjs/common";
-import type { Aircraft, Airport, AirportMember, DraftInvoice, Operator } from "@runwayledger/contracts";
+import {
+  creditNoteSchema, invoicePricingSchema, recordPaymentSchema,
+  type Aircraft, type Airport, type AirportMember, type DraftInvoice, type Operator,
+} from "@runwayledger/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { InvoiceJobs } from "./invoice-jobs";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
@@ -201,6 +204,63 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
       { type: "Overnight parking", basis: "perParkingNight", quantity: 1, rate: { minorUnitsBdt: 5000 }, baseAmountMinor: 5000, amountMinor: 5000 },
     ]);
     expect(draft.pricing?.subtotalMinor).toBe(21500);
+  }, 30000);
+
+  it("reconciles a paired Arrival and Departure through a partial Payment and the Revenue report", async () => {
+    const money = await finance();
+    const secondSession = await finance();
+    const { runway, stand } = await setupInfrastructure();
+    await configure("tariff-versions", {
+      effectiveFrom: "2030-01-01", approvedById: atcMember.userId,
+      rules: [
+        { chargeType: "Landing charge", basis: "flat", rateMinor: 10000, conditions: { direction: "arrival" } },
+        { chargeType: "Parking charge", basis: "perParkingNight", rateMinor: 5000 },
+      ],
+    }).expect(201);
+    const arrival = await landAndPark(stand.id, runway.id);
+    now = new Date("2030-01-07T18:30:00.000Z");
+    const departure = await takeoff(stand.id, runway.id, arrival.id);
+    const drafts = await pricedInvoices(money, 2);
+    const landing = draftFor(drafts, arrival.id);
+    const parking = draftFor(drafts, departure.id);
+    const landingPrice = invoicePricingSchema.parse(landing.pricing);
+    const parkingPrice = invoicePricingSchema.parse(parking.pricing);
+    expect(landingPrice).toMatchObject({ currency: "BDT", totalMinor: 11500, vatMinor: 1500 });
+    expect(parkingPrice).toMatchObject({
+      currency: "BDT", totalMinor: 5750, vatMinor: 750,
+      lines: [{ type: "Parking charge", quantity: 1, amountMinor: 5000 }],
+    });
+
+    const landingPath = `${invoicesPath()}/${landing.id}`;
+    const issue = (session: Agent) => session.post(`${landingPath}/issue`).set("Origin", ORIGIN);
+    const results = await Promise.all([issue(money), issue(secondSession)]);
+    expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const issuedParking = await money.post(`${invoicesPath()}/${parking.id}/issue`).set("Origin", ORIGIN).expect(200);
+    expect(issuedParking.body).toMatchObject({ invoiceNumber: 2 });
+
+    const creditPath = `${landingPath}/credit-notes`;
+    const creditResponse = await money.post(creditPath).set("Origin", ORIGIN)
+      .send({ mode: "amount", amountMinor: 2000, reason: "Agreed reduction" }).expect(201);
+    const note = creditNoteSchema.parse(creditResponse.body);
+    expect(note).toMatchObject({ invoiceId: landing.id, invoiceNumber: 1, creditNoteNumber: 1, currency: "BDT" });
+    const listedNotes = await money.get(creditPath).expect(200);
+    expect(creditNoteSchema.array().parse(listedNotes.body)).toEqual([note]);
+    await money.get(`${creditPath}/${note.id}/pdf`).expect(200).expect("Content-Type", /application\/pdf/);
+
+    const payment = recordPaymentSchema.parse({ amountMinor: 3000, method: "Bank transfer", reference: "CHAIN-PAYMENT" });
+    const recorded = await money.post(`${landingPath}/payments`).set("Origin", ORIGIN).send(payment).expect(201);
+    expect(recorded.body).toMatchObject({ invoiceId: landing.id, currency: "BDT", ...payment });
+    const balances = await money.get(`${invoicesPath()}/balances`).expect(200);
+    expect(balances.body.invoices).toContainEqual({
+      invoiceId: landing.id, currency: "BDT", balanceMinor: landingPrice.totalMinor - note.amountMinor - payment.amountMinor,
+    });
+
+    const report = await money.get(`${airportPath()}/reports/revenue/date-range-revenue`)
+      .query({ operatorId: operator.id, runwayId: runway.id }).expect(200);
+    const issuedMinor = landingPrice.totalMinor + parkingPrice.totalMinor;
+    expect(report.body.tables[0].rows).toEqual([
+      [issuedMinor / 100, note.amountMinor / 100, (issuedMinor - note.amountMinor) / 100],
+    ]);
   }, 30000);
 
   it("gives an unpaired departure departure charges but no Parking charge", async () => {
