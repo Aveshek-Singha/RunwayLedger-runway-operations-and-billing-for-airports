@@ -317,6 +317,16 @@ The browser showed no foreign document data or PDF bytes in these responses. The
 
 Read 18 CSV and 18 Excel report files from Downloads without opening them in a spreadsheet application. A CSV parser found no unescaped text cells beginning with `=`, `+`, `-` or `@`. Numeric values were treated as numbers for this check. Parsing the Excel worksheet XML found no formula cells. The CSV exporter checks leading formula markers on string values in `apps/api/src/reports/report-export.ts:18`. This inspection covers the downloaded report data. It does not establish how every input would behave if submitted to a form.
 
+## Automated text and export checks
+
+The defensive checks run as tests to make HTTP statuses, round-tripped strings, and output file contents directly assertable. They use inert text and inspect the workbook archive without opening it in a spreadsheet application.
+
+| Spec | Coverage | Commit |
+|---|---|---|
+| `apps/api/src/security/injection.e2e.spec.ts` | Real HTTP routes preserve an Operator name with a leading symbol, Movement correction and manual-line reasons with Unicode, and Payment and Credit Note text. Invalid stand and aircraft identifiers return field-level 400 responses. Invoice and Credit Note PDFs contain their printable sample text. The test opens all nine report routes in CSV, Excel and PDF, checks every workbook for formula cells, and verifies escaped CSV and string-typed Excel cells for reports that show the Operator name. | `0f33c7b` |
+| `apps/api/src/reports/report-export.spec.ts` | The shared serializer apostrophe-prefixes inert text beginning with each of the four formula markers in CSV and stores those values as Excel string cells. | `1e2aa13` |
+| `apps/web/src/lib/text-rendering.spec.ts` | React renders inert angle-bracket text, quotes, ampersands and Unicode through the shared DataTable. The source guard scans JavaScript and TypeScript under `apps/web/src` and `packages/ui/src` for the two raw HTML insertion APIs. | `a6a8892` |
+
 ## Tests added
 
 | File | Coverage | Commit |
@@ -329,20 +339,20 @@ The chain in `0d0bbe1` uses concurrent issuance and checks that the Credit Note,
 
 ## Final verification
 
-| Workspace | Original baseline | Before closeout | Final passed |
-|---|---:|---:|---:|
-| API | 279 | 283 | 356 |
-| Web | 30 | 30 | 33 |
-| Contracts | 5 | 5 | 5 |
-| UI | 65 | 65 | 65 |
-| UI preview | 0 | 0 | 0 |
-| **Total** | **379** | **383** | **459** |
+| Workspace | Original baseline | Before closeout | Before automated text checks | Final passed |
+|---|---:|---:|---:|---:|
+| API | 279 | 283 | 356 | 360 |
+| Web | 30 | 30 | 33 | 37 |
+| Contracts | 5 | 5 | 5 | 5 |
+| UI | 65 | 65 | 65 | 65 |
+| UI preview | 0 | 0 | 0 | 0 |
+| **Total** | **379** | **383** | **459** | **467** |
 
-The isolated full suite passed all 459 tests across 39 files. Both database URLs were set to `runwayledger_claude_test` for the test command. Typecheck passed all six tasks. The production build passed. Local dev servers started for this follow-up were stopped. The shared database stack was left running.
+The isolated full suite passed all 467 tests across 42 files. Both database URLs were set to `runwayledger_claude_test` for the test command. Typecheck passed all six tasks. The production build passed. The automated text checks required no dev servers. The shared database stack was left running.
 
 ## Not covered
 
-- The requested executable injection sweep was left unrun. The Bengali and emoji round-trip, comparison of existing PDF and report downloads, and passive CSV and Excel inspection are the recorded input and export evidence. They cannot establish injection resistance.
+- The exact executable and destructive payload sweep remains unrun. The automated cases exercise inert inputs, the shared table renderer and source guard. They do not assert whole-page behavior for the supplied executable strings or database-table survival after a destructive input.
 - The built-in browser did not expose the original Network-panel bodies or transport statuses. Integration tests assert exact JSON and status for controller refusals. The browser verified the visible recovery from an API outage, which completed automatically before manual Retry could be exercised.
 - Invoice pricing and Credit Notes have response schemas. Other web response shapes use TypeScript types with no exported runtime schema on this branch. Their coverage is based on response values and document formats. The matrix lists the remaining generated authentication and socket behavior separately from the controller refusal coverage.
 - Super Admin browser checks are **Not testable: needs a typed password**. Existing API tests create an Airport and add its first Admin. The new suite asserts refusal on its Airport routes.
