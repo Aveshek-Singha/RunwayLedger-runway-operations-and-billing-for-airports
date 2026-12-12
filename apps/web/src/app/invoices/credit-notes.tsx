@@ -54,19 +54,22 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
 
   async function prepareCredit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || prepareInFlight.current || confirmInFlight.current || confirming) return;
+    if (!notes || busy || prepareInFlight.current || confirmInFlight.current || confirming) return;
     const values = new FormData(event.currentTarget);
     const reason = values.get("reason");
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    const startNew = nextDialogNeedsNewKey.current || submitter?.getAttribute("value") === "separate";
+    const separate = submitter?.getAttribute("value") === "separate";
+    const startNew = nextDialogNeedsNewKey.current || separate;
+    const expectedLatestCreditNoteNumber = separate ? undefined : (notes.at(-1)?.creditNoteNumber ?? null);
     prepareInFlight.current = true;
     setPreparing(true);
     try {
       const idempotencyKey = await invoiceSubmissionKey("credit-note", invoice.id, startNew);
+      const submission = { reason, idempotencyKey, expectedLatestCreditNoteNumber };
       const parsed = issueCreditNoteSchema.safeParse(
-        mode === "amount" ? { mode, reason, idempotencyKey, amountMinor: parseMinor(values.get("amount")) }
-          : mode === "lines" ? { mode, reason, idempotencyKey, lineKeys: values.getAll("lines") }
-            : { mode, reason, idempotencyKey },
+        mode === "amount" ? { mode, ...submission, amountMinor: parseMinor(values.get("amount")) }
+          : mode === "lines" ? { mode, ...submission, lineKeys: values.getAll("lines") }
+            : { mode, ...submission },
       );
       setNotice("");
       if (!parsed.success) {

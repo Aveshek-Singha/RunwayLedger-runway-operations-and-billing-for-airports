@@ -26,7 +26,15 @@ export class CreditNotesService {
       const { pricing, manualLines } = invoiceTotals(
         invoice, invoicePricingSchema.parse(invoice.pricing), manualLinesSchema.parse(invoice.manualLines), timezone,
       );
-      const { _sum } = await tx.creditNote.aggregate({ where: { airportId, invoiceId }, _sum: { amountMinor: true } });
+      const { _sum, _max } = await tx.creditNote.aggregate({
+        where: { airportId, invoiceId }, _sum: { amountMinor: true }, _max: { creditNoteNumber: true },
+      });
+      // The request key can differ across tabs. A regular confirmation can only
+      // spend against the Credit Note list it was prepared from.
+      const expected = input.expectedLatestCreditNoteNumber;
+      if (expected !== undefined && _max.creditNoteNumber !== expected) {
+        throw new ConflictException("Credit Notes changed. Cancel this confirmation and review the updated Credit Notes before trying again.");
+      }
       const remaining = BigInt(pricing.totalMinor) - (_sum.amountMinor ?? 0n);
       let amountMinor = remaining;
       let lineKeys: string[] = [];

@@ -3,10 +3,11 @@ import type { DraftInvoice, InvoicePricing } from "./invoices";
 
 const reason = z.string().trim().min(1).max(500);
 const idempotencyKey = z.uuid();
+const expectedLatestCreditNoteNumber = z.int().positive().nullable().optional();
 
 export const issueCreditNoteSchema = z.discriminatedUnion("mode", [
-  z.strictObject({ mode: z.literal("full"), reason, idempotencyKey }),
-  z.strictObject({ mode: z.literal("amount"), amountMinor: z.int().positive(), reason, idempotencyKey }),
+  z.strictObject({ mode: z.literal("full"), reason, idempotencyKey, expectedLatestCreditNoteNumber }),
+  z.strictObject({ mode: z.literal("amount"), amountMinor: z.int().positive(), reason, idempotencyKey, expectedLatestCreditNoteNumber }),
   z.strictObject({
     mode: z.literal("lines"),
     lineKeys: z.array(z.string().max(64)).min(1).refine(
@@ -14,6 +15,7 @@ export const issueCreditNoteSchema = z.discriminatedUnion("mode", [
     ),
     reason,
     idempotencyKey,
+    expectedLatestCreditNoteNumber,
   }),
 ]);
 export type IssueCreditNoteInput = z.infer<typeof issueCreditNoteSchema>;

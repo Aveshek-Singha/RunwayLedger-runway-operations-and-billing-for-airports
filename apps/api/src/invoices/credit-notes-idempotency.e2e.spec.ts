@@ -51,6 +51,31 @@ describe.skipIf(!process.env.DATABASE_URL)("Credit Note idempotency", () => {
     expect((await issue(input).expect(201)).body).toEqual(first.body);
   });
 
+  it("issues once when two tabs confirm against the same Credit Note list with different keys", async () => {
+    const secondSession = await signIn(app, fixture.email);
+    const input = { ...partial, expectedLatestCreditNoteNumber: null };
+    const firstInput = { ...input, idempotencyKey: randomUUID() };
+    const secondInput = { ...input, idempotencyKey: randomUUID() };
+    const [first, second] = await Promise.all([
+      issue(firstInput), issue(secondInput, fixture, secondSession),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([201, 409]);
+    const issued = creditNoteSchema.parse((first.status === 201 ? first : second).body);
+    expect((first.status === 409 ? first : second).body.message).toContain("Credit Notes changed");
+    const replay = await issue(first.status === 201 ? firstInput : secondInput).expect(201);
+    expect(replay.body).toEqual(issued);
+
+    const { body } = await fixture.money.get(`${fixture.invoicePath}/credit-notes`).expect(200);
+    expect(creditNoteSchema.array().parse(body)).toEqual([issued]);
+    const balance = await fixture.money.get(`${fixture.invoicesPath}/balances`).expect(200);
+    expect(balance.body.invoices).toEqual([{ invoiceId: fixture.invoiceId, currency: "BDT", balanceMinor: 9800 }]);
+
+    const next = await issue({
+      ...input, expectedLatestCreditNoteNumber: issued.creditNoteNumber, idempotencyKey: randomUUID(),
+    }).expect(201);
+    expect(next.body.creditNoteNumber).toBe(issued.creditNoteNumber + 1);
+  });
+
   it("issues another Credit Note for an identical submission with a fresh key after success", async () => {
     const input = { ...partial, idempotencyKey: randomUUID() };
     const first = creditNoteSchema.parse((await issue(input).expect(201)).body);
