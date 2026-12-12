@@ -1,8 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { type CreditNote, type IssueCreditNoteInput, creditableInvoiceLines, invoicePricingSchema } from "@runwayledger/contracts";
 import { lockAirport } from "../arrivals/movement-locks";
-import type { CreditNote as CreditNoteRow } from "../generated/prisma/client";
-import { TenantDatabase } from "../tenancy";
+import { Prisma, type CreditNote as CreditNoteRow } from "../generated/prisma/client";
+import { TenantDatabase, type TenantTransaction } from "../tenancy";
 import { renderCreditNotePdf } from "./credit-note-pdf";
 import { invoiceTotals, manualLinesSchema } from "./invoice-totals";
 
@@ -14,6 +14,9 @@ export class CreditNotesService {
     return this.database.run(airportId, async (tx) => {
       // Keep the remaining value check and number allocation in the same Airport lock.
       const { timezone } = await lockAirport(tx, airportId);
+      const existing = await findCreditNote(tx, airportId, input.idempotencyKey);
+      if (existing) return replayCreditNote(existing, invoiceId, input);
+
       const invoice = await tx.invoice.findUnique({ where: { airportId_id: { airportId, id: invoiceId } } });
       if (!invoice) throw new NotFoundException("Invoice not found at this Airport");
       if (invoice.invoiceNumber === null || !invoice.pricing) {
@@ -53,9 +56,16 @@ export class CreditNotesService {
         data: {
           airportId, invoiceId, creditNoteNumber: (previous?.creditNoteNumber ?? 0) + 1,
           amountMinor, lineKeys, reason: input.reason, issuedById: actorId,
+          idempotencyKey: input.idempotencyKey, idempotencyMode: input.mode,
         },
       });
       return view(note, invoice.invoiceNumber, invoice.currency);
+    }).catch(async (error: unknown) => {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") throw error;
+      // A uniqueness failure rolls back the insert. Read the winner in a new Airport transaction.
+      const existing = await this.database.run(airportId, (tx) => findCreditNote(tx, airportId, input.idempotencyKey));
+      if (!existing) throw error;
+      return replayCreditNote(existing, invoiceId, input);
     });
   }
 
@@ -93,6 +103,29 @@ export class CreditNotesService {
     });
     return { fileName: `credit-note-${note.creditNoteNumber}.pdf`, bytes: await renderCreditNotePdf(note, airport) };
   }
+}
+
+function findCreditNote(tx: TenantTransaction, airportId: string, idempotencyKey: string) {
+  return tx.creditNote.findUnique({
+    where: { airportId_idempotencyKey: { airportId, idempotencyKey } },
+    include: { invoice: { select: { invoiceNumber: true, currency: true } } },
+  });
+}
+
+function replayCreditNote(
+  note: NonNullable<Awaited<ReturnType<typeof findCreditNote>>>,
+  invoiceId: string,
+  input: IssueCreditNoteInput,
+): CreditNote {
+  if (note.invoiceId !== invoiceId || note.reason !== input.reason || note.idempotencyMode !== input.mode
+    || (input.mode === "amount" && note.amountMinor !== BigInt(input.amountMinor))
+    || (input.mode === "lines" && (note.lineKeys.length !== input.lineKeys.length
+      || !input.lineKeys.every((key) => note.lineKeys.includes(key))))) {
+    throw new ConflictException("This Credit Note key was already used with different details");
+  }
+  const { invoiceNumber, currency } = note.invoice;
+  if (invoiceNumber === null) throw new ConflictException("Only issued Invoices can be credited");
+  return view(note, invoiceNumber, currency);
 }
 
 function view(note: CreditNoteRow, invoiceNumber: number, currency: CreditNote["currency"]): CreditNote {

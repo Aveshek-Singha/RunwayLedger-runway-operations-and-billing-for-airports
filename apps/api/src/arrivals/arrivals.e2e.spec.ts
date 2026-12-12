@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import type { Aircraft, Airport, AirportMember, Operator } from "@runwayledger/contracts";
 import { io, type Socket } from "socket.io-client";
@@ -605,13 +606,13 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     const path = `${airportPath()}/invoices/${invoice.id}/payments`;
 
     const first = await finance.post(path).set("Origin", ORIGIN)
-      .send({ amountMinor: 3000, method: "Bank transfer", reference: "TEST-TRANSFER-1" }).expect(201);
+      .send({ amountMinor: 3000, method: "Bank transfer", reference: "TEST-TRANSFER-1", idempotencyKey: randomUUID() }).expect(201);
     expect(first.body).toMatchObject({
       invoiceId: invoice.id, currency: "BDT", amountMinor: 3000,
       method: "Bank transfer", reference: "TEST-TRANSFER-1",
     });
     const second = await finance.post(path).set("Origin", ORIGIN)
-      .send({ amountMinor: 8500, method: "Bank transfer", reference: "TEST-TRANSFER-2" }).expect(201);
+      .send({ amountMinor: 8500, method: "Bank transfer", reference: "TEST-TRANSFER-2", idempotencyKey: randomUUID() }).expect(201);
     expect(second.body.id).not.toBe(first.body.id);
   });
 
@@ -620,10 +621,10 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     const invoice = await issueArrivalInvoice(finance);
     const path = `${airportPath()}/invoices/${invoice.id}`;
     await finance.post(`${path}/credit-notes`).set("Origin", ORIGIN)
-      .send({ mode: "amount", amountMinor: 1500, reason: "Reverse part of the charge" }).expect(201);
+      .send({ mode: "amount", amountMinor: 1500, reason: "Reverse part of the charge", idempotencyKey: randomUUID() }).expect(201);
 
     const pay = (amountMinor: number, reference: string) => finance.post(`${path}/payments`).set("Origin", ORIGIN)
-      .send({ amountMinor, method: "Bank transfer", reference });
+      .send({ amountMinor, method: "Bank transfer", reference, idempotencyKey: randomUUID() });
     const outcomes = await Promise.all([pay(8000, "TEST-A"), pay(8000, "TEST-B")]);
     expect(outcomes.map(({ status }) => status).sort()).toEqual([201, 409]);
     expect(outcomes.find(({ status }) => status === 409)?.body.message).toContain("outstanding balance");
@@ -637,7 +638,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     const first = await issueArrivalInvoice(finance);
     const pay = (id: string, amountMinor: number, reference: string) =>
       finance.post(`${invoices}/${id}/payments`).set("Origin", ORIGIN)
-        .send({ amountMinor, method: "Bank transfer", reference }).expect(201);
+        .send({ amountMinor, method: "Bank transfer", reference, idempotencyKey: randomUUID() }).expect(201);
     async function issueAnother(flightNumber: string, runway: string) {
       const movement = await recordInvoiceLanding(false, flightNumber, runway);
       const find = async () => (await finance.get(invoices).expect(200)).body
@@ -649,7 +650,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
 
     await pay(first.id, 9500, "TEST-FIRST");
     await finance.post(`${invoices}/${first.id}/credit-notes`).set("Origin", ORIGIN)
-      .send({ mode: "amount", amountMinor: 5000, reason: "Reverse part of the charge after payment" }).expect(201);
+      .send({ mode: "amount", amountMinor: 5000, reason: "Reverse part of the charge after payment", idempotencyKey: randomUUID() }).expect(201);
 
     const second = await issueAnother("TST102", "10/28");
     await pay(second.id, 11000, "TEST-SECOND");
@@ -678,7 +679,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     const draft = await draftArrivalInvoice(finance);
     const invoices = `${airportPath()}/invoices`;
     const path = `${invoices}/${draft.id}/payments`;
-    const input = { amountMinor: 100, method: "Cash", reference: "TEST-RECEIPT" };
+    const input = { amountMinor: 100, method: "Cash", reference: "TEST-RECEIPT", idempotencyKey: randomUUID() };
     const refused = await finance.post(path).set("Origin", ORIGIN).send(input).expect(409);
     expect(refused.body.message).toContain("Only issued Invoices");
     expect((await finance.get(`${invoices}/balances`).expect(200)).body).toEqual({ invoices: [], operators: [] });
@@ -704,7 +705,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
 
     const { body: creditNote } = await finance.post(`${airportPath()}/invoices/${invoice.id}/credit-notes`)
       .set("Origin", ORIGIN)
-      .send({ mode: "full", reason: "Reverse incorrect charges" })
+      .send({ mode: "full", reason: "Reverse incorrect charges", idempotencyKey: randomUUID() })
       .expect(201);
 
     expect(creditNote).toMatchObject({
@@ -723,7 +724,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     const invoice = await issueArrivalInvoice(finance);
     const notePath = `${airportPath()}/invoices/${invoice.id}/credit-notes`;
     const credit = (amountMinor: number) => finance.post(notePath).set("Origin", ORIGIN)
-      .send({ mode: "amount", amountMinor, reason: "Partial reversal" });
+      .send({ mode: "amount", amountMinor, reason: "Partial reversal", idempotencyKey: randomUUID() });
     const outcomes = await Promise.all([credit(8000), credit(8000)]);
     expect(outcomes.map(({ status }) => status).sort()).toEqual([201, 409]);
     expect(outcomes.find(({ status }) => status === 201)?.body).toMatchObject({ creditNoteNumber: 1, amountMinor: 8000 });
@@ -745,7 +746,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     const notePath = `${airportPath()}/invoices/${invoice.id}/credit-notes`;
 
     const creditLines = (lineKeys: string[]) => finance.post(notePath).set("Origin", ORIGIN)
-      .send({ mode: "lines", lineKeys, reason: "Reverse Landing charge" });
+      .send({ mode: "lines", lineKeys, reason: "Reverse Landing charge", idempotencyKey: randomUUID() });
     await creditLines(["tariff:0", "tariff:0"]).expect(400);
     await creditLines(["tariff:4"]).expect(400);
     const { body } = await creditLines(["tariff:0"]).expect(201);
@@ -754,7 +755,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     expect(repeated.body.message).toContain("already credited");
 
     const final = await finance.post(notePath).set("Origin", ORIGIN)
-      .send({ mode: "full", reason: "Reverse the remaining value" }).expect(201);
+      .send({ mode: "full", reason: "Reverse the remaining value", idempotencyKey: randomUUID() }).expect(201);
     expect(final.body).toMatchObject({ creditNoteNumber: 2, currency: "USD", amountMinor: 15 });
   }, 25000);
 
@@ -763,7 +764,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     const draft = await draftArrivalInvoice(finance);
     const invoicePath = `${airportPath()}/invoices/${draft.id}`;
     const notePath = `${invoicePath}/credit-notes`;
-    const input = { mode: "full", reason: "Incorrect billing" };
+    const input = { mode: "full", reason: "Incorrect billing", idempotencyKey: randomUUID() };
 
     const draftRefusal = await finance.post(notePath).set("Origin", ORIGIN).send(input).expect(409);
     expect(draftRefusal.body.message).toContain("Only issued Invoices");
@@ -797,7 +798,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     const finance = await invoiceFinance();
     const invoice = await issueArrivalInvoice(finance);
     const firstPath = `${airportPath()}/invoices/${invoice.id}/credit-notes`;
-    const input = { mode: "full", reason: "Reverse incorrect charges" };
+    const input = { mode: "full", reason: "Reverse incorrect charges", idempotencyKey: randomUUID() };
     const first = await finance.post(firstPath).set("Origin", ORIGIN).send(input).expect(201);
 
     await setupAirport();
