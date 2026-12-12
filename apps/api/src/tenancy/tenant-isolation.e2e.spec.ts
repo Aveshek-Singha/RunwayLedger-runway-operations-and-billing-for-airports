@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import type { Airport } from "@runwayledger/contracts";
 import request from "supertest";
@@ -15,6 +16,18 @@ import {
 
 const setActiveAirport = (agent: Agent, airportId: string) =>
   agent.post("/api/auth/organization/set-active").set("Origin", ORIGIN).send({ organizationId: airportId });
+
+const invoiceId = randomUUID();
+const creditNoteId = randomUUID();
+const scopedDocuments = [
+  "invoices",
+  "invoices/balances",
+  "movements",
+  "reports/movements",
+  "reports/revenue/daily-revenue",
+  `invoices/${invoiceId}/pdf`,
+  `invoices/${invoiceId}/credit-notes/${creditNoteId}/pdf`,
+];
 
 // Needs a real Postgres with migrations applied: `pnpm db:up` and `db:migrate` locally; CI does both.
 describe.skipIf(!process.env.DATABASE_URL)("Signing in and working in one Airport", () => {
@@ -116,6 +129,40 @@ describe.skipIf(!process.env.DATABASE_URL)("Signing in and working in one Airpor
     expect(emails).not.toContain(adminOfB);
   });
 
+  it("returns an Airport not found response for document and report routes outside the active Airport", async () => {
+    const admin = await signIn(app, adminOfA);
+
+    for (const route of scopedDocuments) {
+      await admin.get(`/airports/${airportB.id}/${route}`)
+        .expect("Content-Type", /json/)
+        .expect(404, { statusCode: 404, message: "Airport not found", error: "Not Found" });
+    }
+  });
+
+  it("requires a session for document and report routes", async () => {
+    const anonymous = request(app.getHttpServer());
+
+    for (const route of scopedDocuments) {
+      await anonymous.get(`/airports/${airportA.id}/${route}`)
+        .expect("Content-Type", /json/)
+        .expect(401, { statusCode: 401, message: "Unauthorized" });
+    }
+  });
+
+  it("returns a role refusal for billing documents in the active Airport", async () => {
+    const admin = await signIn(app, adminOfA);
+
+    for (const route of scopedDocuments.filter((path) => path.startsWith("invoices"))) {
+      await admin.get(`/airports/${airportA.id}/${route}`)
+        .expect("Content-Type", /json/)
+        .expect(403, {
+          statusCode: 403,
+          message: "Your Airport role does not permit this action",
+          error: "Forbidden",
+        });
+    }
+  });
+
   it("Better Auth's own Airport routes give a user of Airport A nothing from Airport B", async () => {
     const user = await signIn(app, adminOfA);
 
@@ -127,6 +174,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Signing in and working in one Airpor
   });
 
   it("a Super Admin works outside every Airport, so Airport routes refuse them", async () => {
-    await superAdmin.get(`/airports/${airportA.id}`).expect(403);
+    const airportPath = `/airports/${airportA.id}`;
+    const forbidden = { statusCode: 403, message: "Choose an Airport to work in first", error: "Forbidden" };
+    await superAdmin.get(airportPath).expect(403, forbidden);
+
+    for (const route of scopedDocuments) {
+      await superAdmin.get(`${airportPath}/${route}`)
+        .expect("Content-Type", /json/)
+        .expect(403, forbidden);
+    }
   });
 });
