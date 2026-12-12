@@ -2,16 +2,18 @@ import { z } from "zod";
 import type { DraftInvoice, InvoicePricing } from "./invoices";
 
 const reason = z.string().trim().min(1).max(500);
+const idempotencyKey = z.uuid();
 
 export const issueCreditNoteSchema = z.discriminatedUnion("mode", [
-  z.strictObject({ mode: z.literal("full"), reason }),
-  z.strictObject({ mode: z.literal("amount"), amountMinor: z.int().positive(), reason }),
+  z.strictObject({ mode: z.literal("full"), reason, idempotencyKey }),
+  z.strictObject({ mode: z.literal("amount"), amountMinor: z.int().positive(), reason, idempotencyKey }),
   z.strictObject({
     mode: z.literal("lines"),
     lineKeys: z.array(z.string().max(64)).min(1).refine(
       (keys) => new Set(keys).size === keys.length, "Select each Invoice line only once.",
     ),
     reason,
+    idempotencyKey,
   }),
 ]);
 export type IssueCreditNoteInput = z.infer<typeof issueCreditNoteSchema>;

@@ -443,10 +443,13 @@ model CreditNote {
   reason           String
   issuedAt         DateTime        @default(now()) @map("issued_at")
   issuedById       String          @map("issued_by_id")
+  idempotencyKey   String?         @map("idempotency_key") @db.Uuid
+  idempotencyMode  String?         @map("idempotency_mode")
 
   invoice Invoice @relation(fields: [airportId, invoiceId], references: [airportId, id], onDelete: Restrict)
 
   @@unique([airportId, creditNoteNumber])
+  @@unique([airportId, idempotencyKey])
   @@index([airportId, invoiceId])
   @@map("credit_notes")
 }
