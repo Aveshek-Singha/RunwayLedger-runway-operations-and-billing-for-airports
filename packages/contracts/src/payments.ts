@@ -4,10 +4,11 @@ export const recordPaymentSchema = z.strictObject({
   amountMinor: z.int().positive(),
   method: z.string().trim().min(1).max(80),
   reference: z.string().trim().min(1).max(160),
+  idempotencyKey: z.uuid(),
 });
 export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>;
 
-export type RecordedPayment = RecordPaymentInput & {
+export type RecordedPayment = Omit<RecordPaymentInput, "idempotencyKey"> & {
   id: string;
   invoiceId: string;
   currency: "BDT" | "USD";
