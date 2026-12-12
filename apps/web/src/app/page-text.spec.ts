@@ -10,6 +10,7 @@ import { ToastProvider } from "@runwayledger/ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import UsersPage from "./admin/users/page";
 import RegistryPage from "./airport-registry/page";
+import { ApiStatusBadge } from "./api-status-badge";
 import ArrivalsPage from "./arrivals/page";
 import InvoicesPage from "./invoices/page";
 import MovementsPage from "./movements/page";
@@ -68,7 +69,7 @@ const credit: CreditNote = {
   amountMinor: 100, issuedAt: date, reason, lineKeys: [],
 };
 
-describe("Airport pages render API text literally", () => {
+describe("RunwayLedger page rendering", () => {
   let dom: InstanceType<typeof JSDOM>;
   let root: Root;
   let container: HTMLDivElement;
@@ -118,6 +119,23 @@ describe("Airport pages render API text literally", () => {
     expect(found, caption).toBeDefined();
     return found!;
   }
+
+  it("shows the demo waking while the first health check is still pending", async () => {
+    vi.useFakeTimers();
+    let finishCheck!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { finishCheck = resolve; });
+    vi.stubGlobal("fetch", vi.fn(() => pending));
+    try {
+      await act(async () => root.render(createElement(ApiStatusBadge)));
+      expect(container.querySelector('[role="status"]')?.textContent).toBe("Checking the API…");
+      await act(async () => vi.advanceTimersByTimeAsync(3000));
+      expect(container.querySelector('[role="status"]')?.textContent).toContain("Waking up the demo…");
+      await act(async () => finishCheck(new Response(null, { status: 200 })));
+      expect(container.querySelector('[role="status"]')?.textContent).toBe("API is up");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("renders Invoice details, Credit Notes and Payment inputs", async () => {
     const idempotencyKey = randomUUID();

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { apiUrl, statusAfterCheck, type ApiStatus } from "@/lib/api-status";
 
 const RETRY_MS = 5_000;
+const WAKE_NOTICE_MS = 2_000;
 
 const LABEL: Record<ApiStatus, string> = {
   checking: "Checking the API…",
@@ -17,11 +18,13 @@ export function ApiStatusBadge() {
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const wakeNotice = setTimeout(() => setStatus("waking"), WAKE_NOTICE_MS);
 
     async function check() {
       const next = statusAfterCheck(
         await fetch(apiUrl("/health"), { cache: "no-store" }).catch((error: Error) => error),
       );
+      clearTimeout(wakeNotice);
       if (cancelled) return;
       setStatus(next);
       if (next !== "up") timer = setTimeout(check, RETRY_MS);
@@ -30,6 +33,7 @@ export function ApiStatusBadge() {
     void check();
     return () => {
       cancelled = true;
+      clearTimeout(wakeNotice);
       clearTimeout(timer);
     };
   }, []);

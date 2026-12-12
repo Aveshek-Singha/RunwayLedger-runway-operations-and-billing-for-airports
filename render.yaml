@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: runwayledger-api
+    runtime: docker
+    region: singapore
+    # Render's pre-deploy command is available on paid web services.
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    preDeployCommand: pnpm --dir /app/apps/api db:migrate
+    envVars:
+      - key: NODE_ENV
+        sync: false
+      - key: PORT
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_DATABASE_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: AUTH_COOKIE_DOMAIN
+        sync: false
+      - key: SUPER_ADMIN_EMAIL
+        sync: false
+      - key: SUPER_ADMIN_PASSWORD
+        sync: false
+      - key: SUPER_ADMIN_NAME
+        sync: false
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: NEXT_PUBLIC_DEMO_PASSWORD
+        sync: false
+      - key: TRUSTED_PROXY_HOPS
+        sync: false
