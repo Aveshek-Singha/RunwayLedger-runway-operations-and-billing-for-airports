@@ -235,8 +235,13 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
     const issue = (session: Agent) => session.post(`${landingPath}/issue`).set("Origin", ORIGIN);
     const results = await Promise.all([issue(money), issue(secondSession)]);
     expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const issuedLanding = results.find(({ status }) => status === 200)!.body;
+    expect(issuedLanding).toMatchObject({ id: landing.id, invoiceNumber: 1, status: "issued" });
+    expect(invoicePricingSchema.parse(issuedLanding.pricing)).toEqual(landingPrice);
     const issuedParking = await money.post(`${invoicesPath()}/${parking.id}/issue`).set("Origin", ORIGIN).expect(200);
     expect(issuedParking.body).toMatchObject({ invoiceNumber: 2 });
+    expect(invoicePricingSchema.parse(issuedParking.body.pricing)).toEqual(parkingPrice);
+    await money.get(`${landingPath}/pdf`).expect(200).expect("Content-Type", /application\/pdf/);
 
     const creditPath = `${landingPath}/credit-notes`;
     const creditResponse = await money.post(creditPath).set("Origin", ORIGIN)
@@ -261,6 +266,51 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
     expect(report.body.tables[0].rows).toEqual([
       [issuedMinor / 100, note.amountMinor / 100, (issuedMinor - note.amountMinor) / 100],
     ]);
+  }, 30000);
+
+  it("keeps existing Invoices and Credit Notes private when Finance names them under another Airport", async () => {
+    const money = await finance();
+    const { runway, stand } = await setupInfrastructure();
+    await configure("tariff-versions", {
+      effectiveFrom: "2030-01-01", approvedById: atcMember.userId,
+      rules: [{ chargeType: "Landing charge", basis: "flat", rateMinor: 10000 }],
+    }).expect(201);
+    const arrival = await landAndPark(stand.id, runway.id);
+    const invoice = draftFor(await pricedInvoices(money, 1), arrival.id);
+    const documentPath = `${invoicesPath()}/${invoice.id}`;
+    await money.post(`${documentPath}/issue`).set("Origin", ORIGIN).expect(200);
+    const { body } = await money.post(`${documentPath}/credit-notes`).set("Origin", ORIGIN)
+      .send({ mode: "amount", amountMinor: 2000, reason: "Airport scope fixture" }).expect(201);
+    const note = creditNoteSchema.parse(body);
+    const pdfs = [`${documentPath}/pdf`, `${documentPath}/credit-notes/${note.id}/pdf`];
+    for (const path of pdfs) {
+      await money.get(path).expect(200).expect("Content-Type", /application\/pdf/);
+    }
+
+    const other = await createAirport(superAdmin);
+    const otherAdminEmail = testEmail("other-document-admin");
+    await addAirportAdmin(superAdmin, other.id, otherAdminEmail);
+    const otherAdmin = await signIn(app, otherAdminEmail);
+    const otherFinanceEmail = testEmail("other-document-finance");
+    await otherAdmin.post(`/airports/${other.id}/members`).set("Origin", ORIGIN)
+      .send({ name: "Other Finance", email: otherFinanceEmail, password: PASSWORD, role: "finance" }).expect(201);
+    const otherFinance = await signIn(app, otherFinanceEmail);
+    const foreignInvoices = `/airports/${other.id}/invoices`;
+    await otherFinance.get(foreignInvoices).expect(200, []);
+    for (const path of pdfs) {
+      await otherFinance.get(path).expect("Content-Type", /json/).expect(404, {
+        statusCode: 404, message: "Airport not found", error: "Not Found",
+      });
+    }
+    for (const suffix of ["pdf", "credit-notes"]) {
+      await otherFinance.get(`${foreignInvoices}/${invoice.id}/${suffix}`).expect("Content-Type", /json/).expect(404, {
+        statusCode: 404, message: "Invoice not found at this Airport", error: "Not Found",
+      });
+    }
+    await otherFinance.get(`${foreignInvoices}/${invoice.id}/credit-notes/${note.id}/pdf`)
+      .expect("Content-Type", /json/).expect(404, {
+        statusCode: 404, message: "Credit Note not found for this Invoice", error: "Not Found",
+      });
   }, 30000);
 
   it("gives an unpaired departure departure charges but no Parking charge", async () => {
