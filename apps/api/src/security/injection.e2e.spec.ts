@@ -4,6 +4,7 @@ import {
 } from "@runwayledger/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
+import { TenantDatabase } from "../tenancy";
 import {
   addAirportAdmin, type Agent, bootApp, createAirport, ORIGIN, PASSWORD, signIn, signInAsNewSuperAdmin, testEmail,
 } from "../test/http";
@@ -24,6 +25,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Text handling through the Airport AP
   let admin: Agent;
   let atc: Agent;
   let finance: Agent;
+  let airportId: string;
   let airportPath: string;
   let operatorId: string;
   let aircraftTypeId: string;
@@ -34,6 +36,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Text handling through the Airport AP
     app = await bootApp([], (builder) => builder.overrideProvider(ConfigurationClock).useValue({ now: () => now }));
     const superAdmin = await signInAsNewSuperAdmin(app);
     const airport = await createAirport(superAdmin);
+    airportId = airport.id;
     airportPath = `/airports/${airport.id}`;
     const email = testEmail("text-admin");
     await addAirportAdmin(superAdmin, airport.id, email);
@@ -73,6 +76,15 @@ describe.skipIf(!process.env.DATABASE_URL)("Text handling through the Airport AP
   }, 30000);
   afterAll(async () => { await app?.close(); });
 
+  async function recordCounts() {
+    return app.get(TenantDatabase).run(airportId, async (tx) => ({
+      invoices: await tx.invoice.count({ where: { airportId } }),
+      payments: await tx.payment.count({ where: { airportId } }),
+      creditNotes: await tx.creditNote.count({ where: { airportId } }),
+      movements: await tx.movement.count({ where: { airportId } }),
+    }));
+  }
+
   it("keeps leading symbols in Operator names and returns field-level 400s for invalid registry identifiers", async () => {
     for (const [resource, field, extra] of [
       ["stands", "designator", {}],
@@ -89,6 +101,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Text handling through the Airport AP
   });
 
   it("round-trips billing and Movement text and prints it as literal PDF text", async () => {
+    const before = await recordCounts();
+    expect(before).toEqual({ invoices: 0, payments: 0, creditNotes: 0, movements: 0 });
     const { body: arrival } = await atc.post(`${airportPath}/arrivals/request-landing`).set("Origin", ORIGIN)
       .send({
         flightNumber: "TST810", aircraftId, operatorId, route: "domestic", traffic: "passenger", passengers: 14,
@@ -162,5 +176,6 @@ describe.skipIf(!process.env.DATABASE_URL)("Text handling through the Airport AP
     expect(reportsShowingOperator).toEqual(expect.arrayContaining([
       "reports/movements", "reports/revenue/operator-revenue", "reports/revenue/aircraft-billing",
     ]));
+    expect(await recordCounts()).toEqual({ invoices: 1, payments: 1, creditNotes: 1, movements: 1 });
   }, 45000);
 });
