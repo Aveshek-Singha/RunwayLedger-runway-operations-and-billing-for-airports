@@ -8,6 +8,7 @@ import { api, issueMessages } from "@/lib/api";
 import { apiUrl } from "@/lib/api-status";
 import screenStyles from "../screen.module.css";
 import { formatMinor, parseMinor } from "./invoice-money";
+import { invoiceSubmissionKey } from "./submission-key";
 import styles from "./invoices.module.css";
 
 type Mode = IssueCreditNoteInput["mode"];
@@ -26,7 +27,11 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirming, setConfirming] = useState<IssueCreditNoteInput | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const confirmInFlight = useRef(false);
+  const prepareInFlight = useRef(false);
+  const nextDialogNeedsNewKey = useRef(false);
   const money = (minor: number) => formatMinor(minor, invoice.currency);
 
   async function load() {
@@ -47,27 +52,41 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
     setBusy(false);
   }
 
-  function prepareCredit(event: FormEvent<HTMLFormElement>) {
+  async function prepareCredit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || prepareInFlight.current || confirmInFlight.current || confirming) return;
     const values = new FormData(event.currentTarget);
     const reason = values.get("reason");
-    const parsed = issueCreditNoteSchema.safeParse(
-      mode === "amount" ? { mode, reason, amountMinor: parseMinor(values.get("amount")) }
-        : mode === "lines" ? { mode, reason, lineKeys: values.getAll("lines") }
-          : { mode, reason },
-    );
-    setNotice("");
-    if (!parsed.success) {
-      setFormError(issueMessages(parsed.error.issues));
-      return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const startNew = nextDialogNeedsNewKey.current || submitter?.getAttribute("value") === "separate";
+    prepareInFlight.current = true;
+    setPreparing(true);
+    try {
+      const idempotencyKey = await invoiceSubmissionKey("credit-note", invoice.id, startNew);
+      const parsed = issueCreditNoteSchema.safeParse(
+        mode === "amount" ? { mode, reason, idempotencyKey, amountMinor: parseMinor(values.get("amount")) }
+          : mode === "lines" ? { mode, reason, idempotencyKey, lineKeys: values.getAll("lines") }
+            : { mode, reason, idempotencyKey },
+      );
+      setNotice("");
+      if (!parsed.success) {
+        setFormError(issueMessages(parsed.error.issues));
+        return;
+      }
+      nextDialogNeedsNewKey.current = false;
+      setFormError("");
+      setConfirming(parsed.data);
+    } catch {
+      setFormError("Could not prepare the Credit Note. Try again.");
+    } finally {
+      prepareInFlight.current = false;
+      setPreparing(false);
     }
-    setFormError("");
-    setConfirming(parsed.data);
   }
 
   async function issue() {
-    if (!confirming || busy) return;
+    if (!confirming || busy || confirmInFlight.current) return;
+    confirmInFlight.current = true;
     setBusy(true);
     setFormError("");
     try {
@@ -80,11 +99,13 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
       setNotice(`Credit Note ${result.data.creditNoteNumber} issued.`);
       formRef.current?.reset();
       setMode("full");
+      nextDialogNeedsNewKey.current = true;
       setConfirming(null);
       await Promise.all([load(), onIssued()]);
     } catch (problem) {
       setFormError(problem instanceof Error ? problem.message : "Could not issue the Credit Note.");
     } finally {
+      confirmInFlight.current = false;
       setBusy(false);
     }
   }
@@ -124,7 +145,7 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
       />
       {formError && !confirming && <ErrorState title="Credit Note not issued" message={formError} />}
       {remaining !== undefined && remaining > 0 && <form ref={formRef} onSubmit={prepareCredit} aria-label="Issue Credit Note">
-        <fieldset className={screenStyles.fieldset} disabled={busy}>
+        <fieldset className={screenStyles.fieldset} disabled={busy || preparing}>
           <legend>Issue Credit Note</legend>
           <div className={screenStyles.fields}>
             <SelectField label="Credit method" value={mode} onChange={(event) => setMode(event.currentTarget.value as Mode)} options={[
@@ -139,7 +160,10 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
             <p>Select charges at their billed amounts. VAT is listed separately on the Invoice.</p>
             {lines.map((line) => <Checkbox key={line.key} name="lines" value={line.key} label={`${line.label}, ${money(line.amountMinor)}`} />)}
           </div>}
-          <div><Button type="submit" busy={busy}>Issue Credit Note</Button></div>
+          <div>
+            <Button type="submit" busy={preparing}>Issue Credit Note</Button>
+            <Button type="submit" value="separate" disabled={preparing}>Start a separate Credit Note</Button>
+          </div>
         </fieldset>
       </form>}
       <ConfirmDialog
@@ -148,7 +172,11 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
         confirmLabel="Issue Credit Note"
         busy={busy}
         error={formError || undefined}
-        onCancel={() => { setFormError(""); setConfirming(null); }}
+        onCancel={() => {
+          nextDialogNeedsNewKey.current = true;
+          setFormError("");
+          setConfirming(null);
+        }}
         onConfirm={() => void issue()}
       >
         <p>{confirming?.mode === "amount" ? `Credit ${money(confirming.amountMinor)}.`
