@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import type { Aircraft, Airport, AirportMember, Operator } from "@runwayledger/contracts";
 import { io, type Socket } from "socket.io-client";
@@ -605,13 +606,13 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     const path = `${airportPath()}/invoices/${invoice.id}/payments`;
 
     const first = await finance.post(path).set("Origin", ORIGIN)
-      .send({ amountMinor: 3000, method: "Bank transfer", reference: "TEST-TRANSFER-1" }).expect(201);
+      .send({ amountMinor: 3000, method: "Bank transfer", reference: "TEST-TRANSFER-1", idempotencyKey: randomUUID() }).expect(201);
     expect(first.body).toMatchObject({
       invoiceId: invoice.id, currency: "BDT", amountMinor: 3000,
       method: "Bank transfer", reference: "TEST-TRANSFER-1",
     });
     const second = await finance.post(path).set("Origin", ORIGIN)
-      .send({ amountMinor: 8500, method: "Bank transfer", reference: "TEST-TRANSFER-2" }).expect(201);
+      .send({ amountMinor: 8500, method: "Bank transfer", reference: "TEST-TRANSFER-2", idempotencyKey: randomUUID() }).expect(201);
     expect(second.body.id).not.toBe(first.body.id);
   });
 
@@ -623,7 +624,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
       .send({ mode: "amount", amountMinor: 1500, reason: "Reverse part of the charge" }).expect(201);
 
     const pay = (amountMinor: number, reference: string) => finance.post(`${path}/payments`).set("Origin", ORIGIN)
-      .send({ amountMinor, method: "Bank transfer", reference });
+      .send({ amountMinor, method: "Bank transfer", reference, idempotencyKey: randomUUID() });
     const outcomes = await Promise.all([pay(8000, "TEST-A"), pay(8000, "TEST-B")]);
     expect(outcomes.map(({ status }) => status).sort()).toEqual([201, 409]);
     expect(outcomes.find(({ status }) => status === 409)?.body.message).toContain("outstanding balance");
@@ -637,7 +638,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     const first = await issueArrivalInvoice(finance);
     const pay = (id: string, amountMinor: number, reference: string) =>
       finance.post(`${invoices}/${id}/payments`).set("Origin", ORIGIN)
-        .send({ amountMinor, method: "Bank transfer", reference }).expect(201);
+        .send({ amountMinor, method: "Bank transfer", reference, idempotencyKey: randomUUID() }).expect(201);
     async function issueAnother(flightNumber: string, runway: string) {
       const movement = await recordInvoiceLanding(false, flightNumber, runway);
       const find = async () => (await finance.get(invoices).expect(200)).body
@@ -678,7 +679,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Airport Movements", () => {
     const draft = await draftArrivalInvoice(finance);
     const invoices = `${airportPath()}/invoices`;
     const path = `${invoices}/${draft.id}/payments`;
-    const input = { amountMinor: 100, method: "Cash", reference: "TEST-RECEIPT" };
+    const input = { amountMinor: 100, method: "Cash", reference: "TEST-RECEIPT", idempotencyKey: randomUUID() };
     const refused = await finance.post(path).set("Origin", ORIGIN).send(input).expect(409);
     expect(refused.body.message).toContain("Only issued Invoices");
     expect((await finance.get(`${invoices}/balances`).expect(200)).body).toEqual({ invoices: [], operators: [] });

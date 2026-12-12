@@ -460,9 +460,11 @@ model Payment {
   reference    String
   recordedAt   DateTime @default(now()) @map("recorded_at")
   recordedById String   @map("recorded_by_id")
+  idempotencyKey String? @map("idempotency_key") @db.Uuid
 
   invoice Invoice @relation(fields: [airportId, invoiceId], references: [airportId, id], onDelete: Restrict)
 
+  @@unique([airportId, idempotencyKey])
   @@index([airportId, invoiceId])
   @@map("payments")
 }

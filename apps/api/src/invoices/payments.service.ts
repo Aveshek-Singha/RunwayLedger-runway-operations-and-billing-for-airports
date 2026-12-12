@@ -3,8 +3,8 @@ import {
   invoicePricingSchema, type BillingBalances, type RecordedPayment, type RecordPaymentInput,
 } from "@runwayledger/contracts";
 import { lockAirport } from "../arrivals/movement-locks";
-import type { Invoice } from "../generated/prisma/client";
-import { TenantDatabase } from "../tenancy";
+import { Prisma, type Invoice, type Payment } from "../generated/prisma/client";
+import { TenantDatabase, type TenantTransaction } from "../tenancy";
 import { invoiceTotals, manualLinesSchema } from "./invoice-totals";
 
 const balanceEntries = {
@@ -16,28 +16,37 @@ const balanceEntries = {
 export class PaymentsService {
   constructor(private readonly database: TenantDatabase) {}
 
-  record(airportId: string, invoiceId: string, actorId: string, input: RecordPaymentInput): Promise<RecordedPayment> {
-    return this.database.run(airportId, async (tx) => {
-      // Use the same lock as Credit Note issuance so the balance check sees the last committed write.
-      const { timezone } = await lockAirport(tx, airportId);
-      const invoice = await tx.invoice.findUnique({
-        where: { airportId_id: { airportId, id: invoiceId } },
-        include: balanceEntries,
-      });
-      if (!invoice) throw new NotFoundException("Invoice not found at this Airport");
-      if (invoice.invoiceNumber === null) throw new ConflictException("Only issued Invoices can receive payments");
+  async record(airportId: string, invoiceId: string, actorId: string, input: RecordPaymentInput): Promise<RecordedPayment> {
+    try {
+      return await this.database.run(airportId, async (tx) => {
+        // Use the same lock as Credit Note issuance so the balance check sees the last committed write.
+        const { timezone } = await lockAirport(tx, airportId);
+        const existing = await findPayment(tx, airportId, input.idempotencyKey);
+        if (existing) return replayPayment(existing, invoiceId, input);
 
-      const amountMinor = BigInt(input.amountMinor);
-      if (amountMinor > invoiceBalance(invoice, timezone)) {
-        throw new ConflictException("Payment exceeds the Invoice's outstanding balance");
-      }
-      const payment = await tx.payment.create({
-        data: { ...input, airportId, invoiceId, amountMinor, recordedById: actorId },
+        const invoice = await tx.invoice.findUnique({
+          where: { airportId_id: { airportId, id: invoiceId } },
+          include: balanceEntries,
+        });
+        if (!invoice) throw new NotFoundException("Invoice not found at this Airport");
+        if (invoice.invoiceNumber === null) throw new ConflictException("Only issued Invoices can receive payments");
+
+        const amountMinor = BigInt(input.amountMinor);
+        if (amountMinor > invoiceBalance(invoice, timezone)) {
+          throw new ConflictException("Payment exceeds the Invoice's outstanding balance");
+        }
+        const payment = await tx.payment.create({
+          data: { ...input, airportId, invoiceId, amountMinor, recordedById: actorId },
+        });
+        return paymentView(payment, invoice.currency);
       });
-      return {
-        ...input, id: payment.id, invoiceId, currency: invoice.currency, recordedAt: payment.recordedAt.toISOString(),
-      };
-    });
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") throw error;
+      // The failed insert rolled back. Read the winning row in a fresh Airport transaction.
+      const existing = await this.database.run(airportId, (tx) => findPayment(tx, airportId, input.idempotencyKey));
+      if (!existing) throw error;
+      return replayPayment(existing, invoiceId, input);
+    }
   }
 
   balances(airportId: string): Promise<BillingBalances> {
@@ -71,6 +80,32 @@ export class PaymentsService {
       return { invoices, operators };
     });
   }
+}
+
+function findPayment(tx: TenantTransaction, airportId: string, idempotencyKey: string) {
+  return tx.payment.findUnique({
+    where: { airportId_idempotencyKey: { airportId, idempotencyKey } },
+    include: { invoice: { select: { currency: true } } },
+  });
+}
+
+function replayPayment(
+  payment: Payment & { invoice: { currency: RecordedPayment["currency"] } },
+  invoiceId: string,
+  input: RecordPaymentInput,
+): RecordedPayment {
+  if (payment.invoiceId !== invoiceId || payment.amountMinor !== BigInt(input.amountMinor)
+    || payment.method !== input.method || payment.reference !== input.reference) {
+    throw new ConflictException("This Payment key was already used with different details");
+  }
+  return paymentView(payment, payment.invoice.currency);
+}
+
+function paymentView(payment: Payment, currency: RecordedPayment["currency"]): RecordedPayment {
+  return {
+    id: payment.id, invoiceId: payment.invoiceId, currency, amountMinor: Number(payment.amountMinor),
+    method: payment.method, reference: payment.reference, recordedAt: payment.recordedAt.toISOString(),
+  };
 }
 
 type AmountEntry = { amountMinor: bigint };
