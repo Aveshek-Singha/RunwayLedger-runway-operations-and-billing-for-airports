@@ -19,4 +19,5 @@ export const stands: Stand[] = [
   { id: id(301), designator: "A01", retiredAt: null },
   { id: id(302), designator: "A02", retiredAt: null },
   { id: id(303), designator: "B01", retiredAt: null },
+  { id: id(304), designator: "B02", retiredAt: null },
 ];

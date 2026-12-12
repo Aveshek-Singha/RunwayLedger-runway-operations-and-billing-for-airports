@@ -36,7 +36,7 @@ The locked system for every RunwayLedger screen. Pages share it; change it on pu
 
 - **Primary:** a cobalt fill with white text, square, 40px. Use one per screen or dialog, for the action the screen exists for.
 - **Secondary:** a 2px outline in the surface's ink. Use it for every other action.
-- **Danger:** an error-red fill. Use it only for an action that destroys or retires something, and always behind a confirm dialog.
+- **Danger:** an error-red fill. Use it only on the confirm button of a dialog for an action that destroys or retires something. The row or page button that opens that dialog is Secondary (Quiet for a page-level retire), so a table never shows a column of red.
 - **Quiet:** text only. Use it for "Clear filters", "Dismiss" and similar low-stakes actions.
 - **Busy:** the label stays and a spinner is added. The button is `aria-disabled`, keeps its focus, and ignores clicks.
 - **Focus:** a 2px `--ring` outline, shown instantly on `:focus-visible`. It is cobalt on paper and amber on ink.
@@ -52,6 +52,7 @@ The locked system for every RunwayLedger screen. Pages share it; change it on pu
 - **ConfirmDialog** is for an action that cannot be undone, such as issuing an Invoice or retiring a stand. Focus starts on Cancel, Escape cancels, and `confirmText` makes the user type a name before a destructive confirm unlocks.
 - **Toast** is for an effect the screen does not already show, and for failures. A status toast dismisses itself after 6 seconds, unless the pointer or focus is on it. An error toast stays until it is dismissed.
 - **States:** every data region has four states. **LoadingState** is a skeleton plus a live "Loading…" line. **EmptyState** explains why the region is empty and what to do next. **ErrorState** says what failed and offers Retry. Full is the data itself. DataTable and AirportSwitcher take a `state` and draw all four.
+- **Invoice totals** (a pattern, not yet a component) sit on a small ink plate under its lines: subtotal and VAT in paper text, the total a step larger in amber. A PDF layout prints the same figures without the plate.
 - **Money** and **AirportTime** display values: an amount with its currency code, and a time in the Airport's time zone with the zone in its title.
 
 ## Motion

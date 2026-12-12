@@ -16,6 +16,7 @@ export const tariffVersion: TariffVersion = {
     { chargeType: "Cargo charge", basis: "perCargoKg", rateMinor: 500 },
     { chargeType: "Holding charge", basis: "perMinute", time: "holding", rateMinor: 10000 },
     { chargeType: "Parking charge", basis: "perHour", time: "parking", rateMinor: 100000, conditions: { direction: "departure" } },
+    { chargeType: "Overnight parking", basis: "perParkingNight", rateMinor: 250000, conditions: { direction: "departure", overnight: true } },
   ],
 };
 

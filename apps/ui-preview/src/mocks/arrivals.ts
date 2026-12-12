@@ -5,6 +5,9 @@ import { id } from "./ids";
 const [exampleAir, sampleCargo, demoCharter] = operators as [(typeof operators)[0], (typeof operators)[0], (typeof operators)[0]];
 const ref = (operator: typeof exampleAir) => ({ id: operator.id, name: operator.name });
 
+/** A01, A02 and B01 are occupied on the board. B02 is available. */
+export const freeStands = stands.filter((stand) => stand.designator === "B02");
+
 export const arrivalOptions: ArrivalOptions = {
   timezone: "Asia/Dhaka",
   aircraft: [
@@ -59,7 +62,7 @@ export const arrivals: Arrival[] = [
     cargoKg: 12000,
     holdingMinutes: 0,
     requestedAt: "2026-12-10T03:52:00.000Z",
-    priority: false,
+    priority: true,
     emergency: false,
     aircraft: { id: id(402), registration: "S2-AAB" },
     operator: ref(sampleCargo),
@@ -71,13 +74,13 @@ export const arrivals: Arrival[] = [
     route: "international",
     passengers: 120,
     cargoKg: null,
-    holdingMinutes: 0,
+    holdingMinutes: 6,
     requestedAt: "2026-12-10T02:58:00.000Z",
     priority: false,
     emergency: false,
     aircraft: { id: id(403), registration: "S2-AAC" },
     operator: ref(demoCharter),
-    latestEntry: entry("landed", 3, "2026-12-10T03:20:00.000Z", "14/32"),
+    latestEntry: entry("landed", 4, "2026-12-10T03:20:00.000Z", "14/32"),
   },
   {
     id: id(704),

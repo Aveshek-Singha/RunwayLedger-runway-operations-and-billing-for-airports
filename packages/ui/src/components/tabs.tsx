@@ -38,7 +38,7 @@ export function Tabs({ label, tabs, value, onChange }: TabsProps) {
   const panelId = (id: string) => `${base}-panel-${id}`;
 
   return (
-    <div>
+    <div className={styles.tabs}>
       <div role="tablist" aria-label={label} className={styles.list}>
         {tabs.map((tab) => {
           const isSelected = tab.id === selected?.id;
