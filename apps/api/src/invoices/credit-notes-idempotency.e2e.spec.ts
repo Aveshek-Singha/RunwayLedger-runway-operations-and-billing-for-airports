@@ -51,6 +51,18 @@ describe.skipIf(!process.env.DATABASE_URL)("Credit Note idempotency", () => {
     expect((await issue(input).expect(201)).body).toEqual(first.body);
   });
 
+  it("issues another Credit Note for an identical submission with a fresh key after success", async () => {
+    const input = { ...partial, idempotencyKey: randomUUID() };
+    const first = creditNoteSchema.parse((await issue(input).expect(201)).body);
+    const next = creditNoteSchema.parse((await issue({ ...input, idempotencyKey: randomUUID() }).expect(201)).body);
+
+    expect(next.id).not.toBe(first.id);
+    expect(next.creditNoteNumber).toBe(first.creditNoteNumber + 1);
+    expect((await issue(input).expect(201)).body).toEqual(first);
+    const { body } = await fixture.money.get(`${fixture.invoicePath}/credit-notes`).expect(200);
+    expect(creditNoteSchema.array().parse(body)).toEqual([first, next]);
+  });
+
   it("refuses a reused key with a different mode, amount or reason", async () => {
     const idempotencyKey = randomUUID();
     await issue({ ...partial, idempotencyKey }).expect(201);

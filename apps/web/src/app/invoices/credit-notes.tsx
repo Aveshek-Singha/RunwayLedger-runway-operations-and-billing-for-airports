@@ -101,6 +101,12 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
       setMode("full");
       nextDialogNeedsNewKey.current = true;
       setConfirming(null);
+      try {
+        await invoiceSubmissionKey("credit-note", invoice.id, true, confirming.idempotencyKey);
+        nextDialogNeedsNewKey.current = false;
+      } catch {
+        // The Credit Note was issued. Generate a fresh key when the next dialog opens.
+      }
       await Promise.all([load(), onIssued()]);
     } catch (problem) {
       setFormError(problem instanceof Error ? problem.message : "Could not issue the Credit Note.");
