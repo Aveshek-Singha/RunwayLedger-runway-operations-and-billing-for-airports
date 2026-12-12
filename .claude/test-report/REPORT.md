@@ -327,6 +327,8 @@ The defensive checks run as tests to make HTTP statuses, round-tripped strings, 
 | `apps/api/src/reports/report-export.spec.ts` | The shared serializer apostrophe-prefixes inert text beginning with each of the four formula markers in CSV and stores those values as Excel string cells. | `1e2aa13` |
 | `apps/web/src/lib/text-rendering.spec.ts` | React renders inert angle-bracket text, quotes, ampersands and Unicode through the shared DataTable. The source guard scans JavaScript and TypeScript under `apps/web/src` and `packages/ui/src` for the two raw HTML insertion APIs. | `a6a8892` |
 
+The follow-up in `apps/web/src/app/page-text.spec.ts` (`45a8119`) mounts the actual Invoice, Movement history, live board, registry, reports, and Airport users pages in a simulated DOM with fixture responses and an inert socket. The Invoice page exercises Credit Note details and the Payment form. The tests verify literal text in the applicable fields and no script or image elements. The API test (`0ccd087`) reads the four tables before and after its inert-text fixture and verifies exactly one Invoice, Payment, Credit Note, and Movement was added in the fixture Airport. Airport-scoped counts exclude concurrent fixtures in the shared test database.
+
 ## Tests added
 
 | File | Coverage | Commit |
@@ -342,17 +344,17 @@ The chain in `0d0bbe1` uses concurrent issuance and checks that the Credit Note,
 | Workspace | Original baseline | Before closeout | Before automated text checks | Final passed |
 |---|---:|---:|---:|---:|
 | API | 279 | 283 | 356 | 360 |
-| Web | 30 | 30 | 33 | 37 |
+| Web | 30 | 30 | 33 | 43 |
 | Contracts | 5 | 5 | 5 | 5 |
 | UI | 65 | 65 | 65 | 65 |
 | UI preview | 0 | 0 | 0 | 0 |
-| **Total** | **379** | **383** | **459** | **467** |
+| **Total** | **379** | **383** | **459** | **473** |
 
-The isolated full suite passed all 467 tests across 42 files. Both database URLs were set to `runwayledger_claude_test` for the test command. Typecheck passed all six tasks. The production build passed. The automated text checks required no dev servers. The shared database stack was left running.
+The isolated full suite passed all 473 tests across 43 files, up from 467 before the page-rendering follow-up. Both database URLs were set to `runwayledger_claude_test` for the test command. Typecheck passed all six tasks. The production build passed. The automated text checks required no dev servers. The shared database stack was left running.
 
 ## Not covered
 
-- The exact executable and destructive payload sweep remains unrun. The automated cases exercise inert inputs, the shared table renderer and source guard. They do not assert whole-page behavior for the supplied executable strings or database-table survival after a destructive input.
+- The exact executable and destructive payload sweep remains unrun. Page rendering and database row counts are covered for inert fixtures. Behavior after submitting the executable inputs has no result.
 - The built-in browser did not expose the original Network-panel bodies or transport statuses. Integration tests assert exact JSON and status for controller refusals. The browser verified the visible recovery from an API outage, which completed automatically before manual Retry could be exercised.
 - Invoice pricing and Credit Notes have response schemas. Other web response shapes use TypeScript types with no exported runtime schema on this branch. Their coverage is based on response values and document formats. The matrix lists the remaining generated authentication and socket behavior separately from the controller refusal coverage.
 - Super Admin browser checks are **Not testable: needs a typed password**. Existing API tests create an Airport and add its first Admin. The new suite asserts refusal on its Airport routes.
