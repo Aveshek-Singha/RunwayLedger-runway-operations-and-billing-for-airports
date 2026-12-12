@@ -8,13 +8,13 @@ import { PrismaService } from "../prisma/prisma.service";
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Liveness: the process is up. Render's health check points here, so it never touches the database. */
+  /** Liveness for the web app's wake-up check, without touching the database. */
   @Get()
   live(): { status: "ok" } {
     return { status: "ok" };
   }
 
-  /** Readiness: the database answers. */
+  /** Readiness for Render: the database answers. */
   @Get("ready")
   async ready(): Promise<{ status: "ok"; database: "ok" }> {
     try {

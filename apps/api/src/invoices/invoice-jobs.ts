@@ -39,7 +39,8 @@ function successorId(jobId: string): string {
 @Injectable()
 export class InvoiceJobs implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(InvoiceJobs.name);
-  private readonly boss = new PgBoss({ connectionString: process.env.DATABASE_URL, migrate: false, schedule: false });
+  // The worker uses a direct connection. Enqueue still uses the Movement's transaction.
+  private readonly boss = new PgBoss({ connectionString: process.env.DIRECT_DATABASE_URL, migrate: false, schedule: false });
 
   constructor(private readonly invoices: InvoicesService) {}
 
