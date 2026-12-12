@@ -6,18 +6,16 @@ import { Button, type Column, DataTable, ErrorState, LoadingState, useToast } fr
 import { Screen, Section } from "../screen";
 import { type Airport, AIRPORT_ADMIN_ROLE, type AirportMember, type TariffVersion } from "@runwayledger/contracts";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
+import { AccessLoadError, useAirportAccess } from "../access-load-error";
 import styles from "../screen.module.css";
 import { RuleSummary, TariffEditor } from "./tariff-editor";
 
 export default function TariffsPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const role = authClient.useActiveMemberRole();
+  const { session, airport, role, loading, failed } = useAirportAccess();
 
   return (
     <Screen title="Tariff versions">
-      {session.isPending || airport.isPending || role.isPending ? (
+      {failed ? <AccessLoadError lookup={failed} /> : loading ? (
         <LoadingState label="Loading Airport access…" />
       ) : session.data && airport.data && role.data?.role === AIRPORT_ADMIN_ROLE ? (
         <TariffVersions key={`${airport.data.id}:${session.data.user.id}`}

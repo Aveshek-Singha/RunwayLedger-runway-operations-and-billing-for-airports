@@ -18,7 +18,7 @@ import {
   setOperatingHoursSchema,
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
+import { AccessLoadError, useAirportAccess } from "../access-load-error";
 import styles from "../screen.module.css";
 
 const statusLabels: Record<RunwayStatus, string> = { open: "Open", closed: "Closed", maintenance: "Maintenance" };
@@ -37,14 +37,11 @@ type Save = (
 ) => Promise<boolean>;
 
 export default function ConfigurationPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const role = authClient.useActiveMemberRole();
-  const loading = session.isPending || airport.isPending || role.isPending;
+  const { session, airport, role, loading, failed } = useAirportAccess();
 
   return (
     <Screen title="Runways and operating hours">
-      {loading ? (
+      {failed ? <AccessLoadError lookup={failed} /> : loading ? (
         <LoadingState label="Loading Airport access…" />
       ) : session.data && airport.data && role.data?.role ? (
         <AirportConfiguration

@@ -13,16 +13,18 @@ import {
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { AccessLoadError } from "../access-load-error";
 import styles from "../screen.module.css";
 
 const cataloguePath = "/aircraft-types";
 
 export default function AircraftTypesPage() {
-  const { data: session, isPending } = authClient.useSession();
+  const lookup = authClient.useSession();
+  const { data: session, isPending } = lookup;
 
   return (
     <Screen title="Aircraft type catalogue">
-      {isPending ? (
+      {lookup.error ? <AccessLoadError lookup={lookup} /> : isPending ? (
         <LoadingState label="Loading access…" />
       ) : session ? (
         <Catalogue key={session.user.id} canEdit={session.user.role === SUPER_ADMIN_ROLE} />

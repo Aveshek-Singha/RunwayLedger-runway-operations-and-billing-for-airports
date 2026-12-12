@@ -17,7 +17,7 @@ import {
   standInputSchema,
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
+import { AccessLoadError, useAirportAccess } from "../access-load-error";
 import styles from "../screen.module.css";
 
 type RecordStatus = { id: string; retiredAt: string | null };
@@ -27,13 +27,11 @@ type ParseResult = { success: true; data: object } | { success: false; error: { 
 type Save = (resource: Resource, path: string, method: "POST" | "PATCH", body?: object) => Promise<void>;
 
 export default function AirportRegistryPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const role = authClient.useActiveMemberRole();
+  const { session, airport, role, loading, failed } = useAirportAccess();
 
   return (
     <Screen title="Stands, Operators and aircraft">
-      {session.isPending || airport.isPending || role.isPending ? (
+      {failed ? <AccessLoadError lookup={failed} /> : loading ? (
         <LoadingState label="Loading Airport access…" />
       ) : session.data && airport.data && role.data?.role === AIRPORT_ADMIN_ROLE ? (
         <AirportRegistry

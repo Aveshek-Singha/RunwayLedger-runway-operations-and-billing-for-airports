@@ -13,7 +13,7 @@ import {
   changeAirportMemberRoleSchema,
 } from "@runwayledger/contracts";
 import { api, type ApiResult, issueMessages } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
+import { AccessLoadError, useAirportAccess } from "../../access-load-error";
 
 const roleLabels: Record<AirportRole, string> = {
   airport_admin: "Airport Admin",
@@ -23,13 +23,11 @@ const roleLabels: Record<AirportRole, string> = {
 };
 
 export default function AirportUsersPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const role = authClient.useActiveMemberRole();
+  const { session, airport, role, loading, failed } = useAirportAccess();
 
   return (
     <Screen title="Airport users">
-      {session.isPending || airport.isPending || role.isPending ? (
+      {failed ? <AccessLoadError lookup={failed} /> : loading ? (
         <LoadingState label="Loading Airport access…" />
       ) : session.data && airport.data && role.data?.role === AIRPORT_ADMIN_ROLE ? (
         <AirportUsers

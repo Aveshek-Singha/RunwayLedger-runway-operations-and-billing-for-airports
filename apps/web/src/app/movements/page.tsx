@@ -14,19 +14,17 @@ import {
 } from "@runwayledger/contracts";
 import { AirportTime, Button, type Column, DataTable, EmptyState, ErrorState, LoadingState, NumberField, SelectField, TextField } from "@runwayledger/ui";
 import { api, issueMessages } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
+import { AccessLoadError, useAirportAccess } from "../access-load-error";
 import { Screen, Section } from "../screen";
 import screenStyles from "../screen.module.css";
 import styles from "./movements.module.css";
 
 export default function MovementsPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const role = authClient.useActiveMemberRole();
+  const { session, airport, role, loading, failed } = useAirportAccess();
 
   return (
     <Screen title="Movement history" description="Corrections stay in the history; current values use the latest correction.">
-      {session.isPending || airport.isPending || role.isPending ? (
+      {failed ? <AccessLoadError lookup={failed} /> : loading ? (
         <LoadingState label="Loading Airport access…" />
       ) : session.data && airport.data && isAirportRole(role.data?.role ?? "") ? (
         <MovementHistoryPage

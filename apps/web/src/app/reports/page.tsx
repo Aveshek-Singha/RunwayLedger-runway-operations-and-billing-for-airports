@@ -8,7 +8,7 @@ import {
 import { Button, type Column, DataTable, ErrorState, LoadingState, SelectField, TextField } from "@runwayledger/ui";
 import { api, issueMessages } from "@/lib/api";
 import { apiUrl } from "@/lib/api-status";
-import { authClient } from "@/lib/auth-client";
+import { AccessLoadError, useAirportAccess } from "../access-load-error";
 import { Screen, Section } from "../screen";
 import screenStyles from "../screen.module.css";
 import styles from "./reports.module.css";
@@ -28,14 +28,12 @@ const reportLabels: Record<ReportKind, string> = {
 };
 
 export default function ReportsPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const role = authClient.useActiveMemberRole();
+  const { session, airport, role, loading, failed } = useAirportAccess();
   const showOperations = OPERATIONS_REPORT_ROLES.some((allowed) => allowed === role.data?.role);
   const showRevenue = REVENUE_REPORT_ROLES.some((allowed) => allowed === role.data?.role);
 
   return <Screen title={showOperations && showRevenue ? "Reports" : showRevenue ? "Revenue reports" : "Operations reports"}>
-    {session.isPending || airport.isPending || role.isPending ? <LoadingState label="Loading Airport access…" />
+    {failed ? <AccessLoadError lookup={failed} /> : loading ? <LoadingState label="Loading Airport access…" />
       : session.data && airport.data && (showOperations || showRevenue)
         ? <ReportFilters key={`${airport.data.id}:${role.data?.role}`} path={`/airports/${airport.data.id}/reports`}
           showOperations={showOperations} showRevenue={showRevenue} />

@@ -4,10 +4,10 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
   addInvoiceLineSchema, type Airport, type BillingBalances, type DraftInvoice, type InvoicePricing, removeInvoiceLineSchema,
 } from "@runwayledger/contracts";
-import { AirportTime, Button, type Column, DataTable, EmptyState, ErrorState, LoadingState, SelectField, StatusBadge, TextField } from "@runwayledger/ui";
+import { AirportTime, Button, type Column, ConfirmDialog, DataTable, EmptyState, ErrorState, LoadingState, SelectField, StatusBadge, TextField } from "@runwayledger/ui";
 import { api, issueMessages } from "@/lib/api";
 import { apiUrl } from "@/lib/api-status";
-import { authClient } from "@/lib/auth-client";
+import { AccessLoadError, useAirportAccess } from "../access-load-error";
 import { Screen, Section } from "../screen";
 import screenStyles from "../screen.module.css";
 import { filterInvoices, type InvoiceFilters } from "./invoice-filters";
@@ -26,13 +26,11 @@ const statusOptions = [
 ];
 
 export default function InvoicesPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const role = authClient.useActiveMemberRole();
+  const { session, airport, role, loading, failed } = useAirportAccess();
 
   return (
     <Screen title="Invoices" description="Review draft Invoices for recorded Movements and manage issued Invoices.">
-      {session.isPending || airport.isPending || role.isPending ? <LoadingState label="Loading Airport access…" />
+      {failed ? <AccessLoadError lookup={failed} /> : loading ? <LoadingState label="Loading Airport access…" />
         : session.data && airport.data && role.data?.role === "finance"
           ? <InvoiceList key={airport.data.id} airportId={airport.data.id} />
           : <p>Sign in as Finance for the active Airport to view Invoices.</p>}
@@ -49,6 +47,7 @@ function InvoiceList({ airportId }: { airportId: string }) {
   const [commandError, setCommandError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [issuing, setIssuing] = useState<DraftInvoice | null>(null);
   const [filters, setFilters] = useState<InvoiceFilters>({ status: "all", operatorId: "", from: "", to: "" });
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -102,7 +101,7 @@ function InvoiceList({ airportId }: { airportId: string }) {
 
   return <>
     {loadError && <ErrorState title="Could not load Invoices" message={loadError} onRetry={() => void refresh()} />}
-    {commandError && <ErrorState title="Invoice update failed" message={commandError} />}
+    {commandError && !issuing && <ErrorState title="Invoice update failed" message={commandError} />}
     {notice && <p role="status">{notice}</p>}
     {!!balances?.operators.length && <details className={styles.invoice}>
       <summary>Operator balances</summary>
@@ -145,7 +144,7 @@ function InvoiceList({ airportId }: { airportId: string }) {
             <div className={styles.invoiceBody}>
               <Section title={invoice.status === "draft" ? `Draft Invoice for ${invoice.flightNumber}` : name}
                 actions={invoice.status === "draft" ? <Button variant="primary" disabled={busy}
-                  onClick={() => void command(`${invoice.id}/issue`, "Invoice issued.")}>Issue Invoice</Button>
+                  onClick={() => { setCommandError(""); setIssuing(invoice); }}>Issue Invoice</Button>
                   : invoice.status === "issued" ? <a className={styles.tableLink} href={apiUrl(`${path}/${invoice.id}/pdf`)}>Download Invoice PDF</a>
                     : undefined}>
                 <dl className={styles.facts}>
@@ -177,6 +176,20 @@ function InvoiceList({ airportId }: { airportId: string }) {
         );
       })}
     </Section>
+    <ConfirmDialog
+      open={issuing !== null}
+      title={`Issue the Invoice for ${issuing?.flightNumber ?? ""}?`}
+      confirmLabel="Issue Invoice"
+      busy={busy}
+      error={commandError || undefined}
+      onCancel={() => { setCommandError(""); setIssuing(null); }}
+      onConfirm={async () => {
+        if (!issuing || busy) return;
+        if (await command(`${issuing.id}/issue`, "Invoice issued.")) setIssuing(null);
+      }}
+    >
+      <p>Issuing assigns a permanent Invoice number and locks its charges.</p>
+    </ConfirmDialog>
   </>;
 }
 
@@ -265,7 +278,7 @@ function InvoiceDetails({ invoice, pricing, editable, busy, command }: {
         {line.removed ? <p>Removed: {line.removed.reason}</p> :
           editable ? <form className={screenStyles.fields} onSubmit={(event) => void removeLine(event, line.id)}>
             <TextField label="Removal reason" name="reason" required maxLength={500} />
-            <div><Button type="submit" disabled={busy}>Remove {line.description}</Button></div>
+            <div><Button type="submit" disabled={busy} aria-label={`Remove manual line: ${line.description}`}>Remove manual line</Button></div>
           </form> : <p>Included in issued Invoice.</p>}
       </div>)}
     </Section>}

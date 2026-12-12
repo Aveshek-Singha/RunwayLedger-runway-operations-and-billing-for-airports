@@ -1,9 +1,9 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import {
   type CreditNote, type DraftInvoice, type InvoicePricing, type IssueCreditNoteInput,
   creditableInvoiceLines, issueCreditNoteSchema,
 } from "@runwayledger/contracts";
-import { AirportTime, Button, Checkbox, type Column, DataTable, ErrorState, SelectField, TextField } from "@runwayledger/ui";
+import { AirportTime, Button, Checkbox, type Column, ConfirmDialog, DataTable, ErrorState, SelectField, TextField } from "@runwayledger/ui";
 import { api, issueMessages } from "@/lib/api";
 import { apiUrl } from "@/lib/api-status";
 import screenStyles from "../screen.module.css";
@@ -25,6 +25,8 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
   const [loadError, setLoadError] = useState("");
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
+  const [confirming, setConfirming] = useState<IssueCreditNoteInput | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const money = (minor: number) => formatMinor(minor, invoice.currency);
 
   async function load() {
@@ -45,10 +47,10 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
     setBusy(false);
   }
 
-  async function issue(event: FormEvent<HTMLFormElement>) {
+  function prepareCredit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const values = new FormData(form);
+    if (busy) return;
+    const values = new FormData(event.currentTarget);
     const reason = values.get("reason");
     const parsed = issueCreditNoteSchema.safeParse(
       mode === "amount" ? { mode, reason, amountMinor: parseMinor(values.get("amount")) }
@@ -60,19 +62,25 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
       setFormError(issueMessages(parsed.error.issues));
       return;
     }
+    setFormError("");
+    setConfirming(parsed.data);
+  }
 
+  async function issue() {
+    if (!confirming || busy) return;
     setBusy(true);
     setFormError("");
     try {
-      const result = await api<CreditNote>(path, { method: "POST", body: parsed.data });
+      const result = await api<CreditNote>(path, { method: "POST", body: confirming });
       if (!result.ok) {
         setFormError(result.message);
         if (result.status === 409) await load();
         return;
       }
       setNotice(`Credit Note ${result.data.creditNoteNumber} issued.`);
-      form.reset();
+      formRef.current?.reset();
       setMode("full");
+      setConfirming(null);
       await Promise.all([load(), onIssued()]);
     } catch (problem) {
       setFormError(problem instanceof Error ? problem.message : "Could not issue the Credit Note.");
@@ -114,8 +122,8 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
           <a className={styles.tableLink} href={apiUrl(`${path}/${note.id}/pdf`)}>Download Credit Note {note.creditNoteNumber} PDF</a>
         )}
       />
-      {formError && <ErrorState title="Credit Note not issued" message={formError} />}
-      {remaining !== undefined && remaining > 0 && <form onSubmit={issue} aria-label="Issue Credit Note">
+      {formError && !confirming && <ErrorState title="Credit Note not issued" message={formError} />}
+      {remaining !== undefined && remaining > 0 && <form ref={formRef} onSubmit={prepareCredit} aria-label="Issue Credit Note">
         <fieldset className={screenStyles.fieldset} disabled={busy}>
           <legend>Issue Credit Note</legend>
           <div className={screenStyles.fields}>
@@ -134,6 +142,19 @@ export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
           <div><Button type="submit" busy={busy}>Issue Credit Note</Button></div>
         </fieldset>
       </form>}
+      <ConfirmDialog
+        open={confirming !== null}
+        title={`Issue a Credit Note for Invoice ${invoice.invoiceNumber}?`}
+        confirmLabel="Issue Credit Note"
+        busy={busy}
+        error={formError || undefined}
+        onCancel={() => { setFormError(""); setConfirming(null); }}
+        onConfirm={() => void issue()}
+      >
+        <p>{confirming?.mode === "amount" ? `Credit ${money(confirming.amountMinor)}.`
+          : confirming?.mode === "lines" ? "Credit the selected charges."
+            : "Credit the full remaining amount."} An issued Credit Note cannot be changed.</p>
+      </ConfirmDialog>
     </div>
   </details>;
 }

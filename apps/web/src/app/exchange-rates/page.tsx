@@ -13,18 +13,16 @@ import {
   isAirportRole,
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
+import { AccessLoadError, useAirportAccess } from "../access-load-error";
 import styles from "../screen.module.css";
 
 export default function ExchangeRatesPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const activeRole = authClient.useActiveMemberRole();
+  const { session, airport, role: activeRole, loading, failed } = useAirportAccess();
   const role = activeRole.data?.role ?? "";
 
   return (
     <Screen title="Exchange rates">
-      {session.isPending || airport.isPending || activeRole.isPending ? (
+      {failed ? <AccessLoadError lookup={failed} /> : loading ? (
         <LoadingState label="Loading Airport access…" />
       ) : session.data && airport.data && isAirportRole(role) && role !== "atc" ? (
         <>

@@ -27,18 +27,16 @@ import {
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
 import { apiUrl } from "@/lib/api-status";
-import { authClient } from "@/lib/auth-client";
+import { AccessLoadError, useAirportAccess } from "../access-load-error";
 import { ClearanceControls, type MovementControls, type RecordStep } from "./clearance-controls";
 import { DepartureActions, departureColumns, MovementTime } from "./departure-row";
 
 export default function ArrivalsPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const role = authClient.useActiveMemberRole();
+  const { session, airport, role, loading, failed } = useAirportAccess();
 
   return (
     <Screen title="Live clearance board">
-      {session.isPending || airport.isPending || role.isPending ? (
+      {failed ? <AccessLoadError lookup={failed} /> : loading ? (
         <LoadingState label="Loading Airport access…" />
       ) : session.data && airport.data && LIVE_BOARD_ROLES.some((allowed) => allowed === role.data?.role) ? (
         <Board
