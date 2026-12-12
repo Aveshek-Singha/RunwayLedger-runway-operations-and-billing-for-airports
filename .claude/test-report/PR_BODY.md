@@ -1,20 +1,52 @@
 ## Summary
 
 ```text
-Airport and role guards → exact document and report refusal responses
-Paired Arrival and Departure → issued Invoices → Credit Note and Payment → revenue and balance
-Browser evidence → report and two billing issue drafts
+Role and Airport guards → exact refusals on 72 protected controller operations
+Arrival and Departure → Invoice issue → Credit Note and Payment → revenue and balance
+Real CXB billing documents → DAC Finance receives 404
 ```
 
 ## Evidence
 
-- **Before:** 379 passing tests. The original test setup and the browser used the same local database.
-- **After:** 383 passing tests using a dedicated test database, with typecheck passing. Rebuilt the browser billing flow and compared 27 report exports with the API and screen. The browser check found duplicate Payment and Credit Note records under concurrent submissions.
+- Original baseline 379 tests. Before this follow-up 383 passed. After it 459 passed against `runwayledger_claude_test`. Typecheck and the production build passed.
+- The endpoint suite covers signed-out sessions, disallowed roles, the other Airport, and Super Admin on Airport routes. The billing suite covers the full Movement-to-revenue chain, concurrent Invoice issue, available response schemas, and access checks using real billing documents. The web spec covers Invoice money parsing and formatting.
+- Browser checks confirmed 44 direct route and role outcomes. DAC Finance could not see CXB Departure TST620’s Invoice or Credit Note in the app, and the PDF and Credit Note list routes refused the real CXB IDs. The DAC live board recovered after the API restarted.
+- All 27 rebuilt report exports matched the corresponding screen and API totals. A passive check of 18 CSV and 18 Excel files from Downloads found no unescaped text formula markers or Excel formula cells.
+
+| Feature | DAC Airport Admin | DAC ATC | DAC Finance | DAC Management |
+|---|---|---|---|---|
+| Live clearance board | Refused | ATC actions | Refused | Read-only board |
+| Movement history | Read | Read and correct | Read | Read |
+| Invoices, Credit Notes and Payments | Refused | Refused | Finance tools | Refused |
+| Operations reports | Allowed | Allowed | Refused | Allowed |
+| Revenue reports | Refused | Refused | Allowed | Allowed |
+| Runways and operating hours | Read and edit | Read | Read | Read |
+| Tariff versions | Read and edit | Refused | Refused | Refused |
+| Exchange rates | Lookup | Refused | Lookup and enter | Lookup |
+| Stands, Operators and aircraft | Read and edit | Refused | Refused | Refused |
+| Users and roles | Read and edit | Refused | Refused | Refused |
+| Airports | Refused | Refused | Refused | Refused |
+| Aircraft type catalogue | Read | Read | Read | Read |
+
+Each result matched the expected access. Super Admin Airport creation and initial Admin assignment are covered at the API. **Not testable: needs a typed password** applies to Super Admin browser coverage.
+
+### Defects
+
+- **Critical** Concurrent submissions can record one Payment twice and deduct the balance twice. [#51](https://github.com/Aveshek-Singha/RunwayLedger-runway-operations-and-billing-for-airports/issues/51)
+- **Critical** Concurrent confirmations can issue two amount-only Credit Notes for one intended submission. [#52](https://github.com/Aveshek-Singha/RunwayLedger-runway-operations-and-billing-for-airports/issues/52)
+
+### Remaining coverage
+
+- The executable injection sweep remains unrun. The passive export checks cover the files sampled.
+- The browser did not expose the Network panel. Integration tests capture exact HTTP refusals. Automatic live-board recovery occurred before the manual Retry click could be verified.
+- Some response shapes have no exported runtime contracts. Those integration tests assert expected fields and use schema parsing where response schemas exist. The optional browser test package was skipped.
+
+[Full report](https://github.com/Aveshek-Singha/RunwayLedger-runway-operations-and-billing-for-airports/blob/test/client-server-integration/.claude/test-report/REPORT.md) · [Endpoint matrix](https://github.com/Aveshek-Singha/RunwayLedger-runway-operations-and-billing-for-airports/blob/test/client-server-integration/.claude/test-report/MATRIX.md)
 
 ## Merge Danger
 
-**Door:** Two-way
+**Door** Two-way
 
-**Blast Radius:** Tests
+**Blast Radius** Tests
 
-Changes are limited to test coverage and report files. Use the isolated database environment when running API tests locally.
+The changes are confined to specs and reports. The local integration suite resets tables during setup, so use the isolated test database.

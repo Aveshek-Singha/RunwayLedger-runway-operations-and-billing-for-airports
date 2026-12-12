@@ -2,9 +2,9 @@
 
 ## Summary
 
-Verified the DAC golden path for runway configuration, registry, membership, Tariffs, Exchange rates, ATC Movements, Management live updates, Finance billing, and reporting. The rebuilt billing flow and all 27 rebuilt report exports reconciled against the screen and API. All 44 direct browser route and role observations met the page-access expectations. The browser stress table has six passes, two failures, one partial result and one case covered at the API. The two Critical billing defects produce duplicate financial records from concurrent submissions.
+Verified the DAC golden path for runway configuration, registry, membership, Tariffs, Exchange rates, ATC Movements, Management live updates, Finance billing, and reporting. The rebuilt billing flow and all 27 rebuilt report exports reconciled against the screen and API. All 44 direct browser route and role observations passed. The stress checks recorded eight passes, two failures, and one case covered at the API. The two Critical billing defects produce duplicate financial records from concurrent submissions. They are tracked in #51 and #52.
 
-The baseline was 379 tests. The final isolated run was 383 passing tests with typecheck passing. Remaining browser and integration gaps are listed below.
+The original baseline was 379 tests. This follow-up started from 383 passing tests. The closeout below records the final run and the checks left open.
 
 ## Baseline
 
@@ -19,7 +19,7 @@ Baseline collected on 12 December 2026 from the starting commit of the integrati
 | `@runwayledger/ui-preview` | 0 | 0 | 0 |
 | **Total** | **37** | **379** | **0** |
 
-The UI preview workspace has no test task. The browser and integration test work is in progress.
+The UI preview workspace has no test task.
 
 ## Browser setup and sign-in
 
@@ -50,7 +50,7 @@ Signed in as the DAC Airport Admin through the demo button in the built-in brows
 
 The endpoint matrix has one row per controller endpoint. The four DAC Airport roles signed in through the demo buttons. The Management live board showed Dhaka, Asia/Dhaka, a live connection, and read-only clearance queues. Management’s Reports page offered five operations reports and four revenue reports.
 
-### Step 2 browser evidence so far
+### Step 2 browser evidence
 
 | Feature | Role | Airport | Status | Evidence |
 |---|---|---|---|---|
@@ -135,21 +135,60 @@ Step 3 originally required Network panel evidence. The approved fallback used br
 
 Request URLs, browser console logs, visible state, and directly opened API read responses are available in the built-in browser. The Network panel and original request/response capture are unavailable. The exact HTTP statuses and bodies for refusal checks will be captured in Step 4 integration tests, as approved.
 
-All four DAC roles were signed in through the demo controls. Each role opened all 11 protected feature routes directly at the 1,440 px viewport. All 44 feature-route observations matched the expected page-access rules, with 25 allowed views and 19 visible refusals. Here, “Refused” describes the page. API assertions are pending.
+All four DAC roles were signed in through the demo controls. Each role opened all 11 protected feature routes directly at the 1,440 px viewport. All 44 feature-route observations matched the expected page-access rules, with 25 allowed views and 19 visible refusals. The feature table below splits the two report families into separate rows. The API refusal assertions are listed in the endpoint matrix.
 
-| Route | Airport Admin | ATC | Finance | Management |
-|---|---|---|---|---|
-| /arrivals | Refused | ATC controls | Refused | Read-only board |
-| /movements | Read | Read and correct | Read | Read |
-| /invoices | Refused | Refused | Finance tools | Refused |
-| /reports | Operations | Operations | Revenue | Operations and revenue |
-| /configuration | Read and edit | Read | Read | Read |
-| /tariffs | Read and edit | Refused | Refused | Refused |
-| /exchange-rates | Lookup | Refused | Lookup and enter | Lookup |
-| /airport-registry | Read and edit | Refused | Refused | Refused |
-| /admin/users | Read and edit | Refused | Refused | Refused |
-| /admin/airports | Refused | Refused | Refused | Refused |
-| /aircraft-types | Read | Read | Read | Read |
+| Feature | Role | Result | Browser or API evidence |
+|---|---|---|---|
+| Live clearance board | Airport Admin | Pass | Expected refusal |
+| Live clearance board | ATC | Pass | ATC actions |
+| Live clearance board | Finance | Pass | Expected refusal |
+| Live clearance board | Management | Pass | Read-only board |
+| Movement history | Airport Admin | Pass | Read |
+| Movement history | ATC | Pass | Read and correct |
+| Movement history | Finance | Pass | Read |
+| Movement history | Management | Pass | Read |
+| Invoices, Credit Notes and Payments | Airport Admin | Pass | Expected refusal |
+| Invoices, Credit Notes and Payments | ATC | Pass | Expected refusal |
+| Invoices, Credit Notes and Payments | Finance | Pass | Finance tools |
+| Invoices, Credit Notes and Payments | Management | Pass | Expected refusal |
+| Operations reports | Airport Admin | Pass | Allowed |
+| Operations reports | ATC | Pass | Allowed |
+| Operations reports | Finance | Pass | Expected refusal |
+| Operations reports | Management | Pass | Allowed |
+| Revenue reports | Airport Admin | Pass | Expected refusal |
+| Revenue reports | ATC | Pass | Expected refusal |
+| Revenue reports | Finance | Pass | Allowed |
+| Revenue reports | Management | Pass | Allowed |
+| Runways and operating hours | Airport Admin | Pass | Read and edit |
+| Runways and operating hours | ATC | Pass | Read |
+| Runways and operating hours | Finance | Pass | Read |
+| Runways and operating hours | Management | Pass | Read |
+| Tariff versions | Airport Admin | Pass | Read and edit |
+| Tariff versions | ATC | Pass | Expected refusal |
+| Tariff versions | Finance | Pass | Expected refusal |
+| Tariff versions | Management | Pass | Expected refusal |
+| Exchange rates | Airport Admin | Pass | Lookup |
+| Exchange rates | ATC | Pass | Expected refusal |
+| Exchange rates | Finance | Pass | Lookup and enter |
+| Exchange rates | Management | Pass | Lookup |
+| Stands, Operators and aircraft | Airport Admin | Pass | Read and edit |
+| Stands, Operators and aircraft | ATC | Pass | Expected refusal |
+| Stands, Operators and aircraft | Finance | Pass | Expected refusal |
+| Stands, Operators and aircraft | Management | Pass | Expected refusal |
+| Users and roles | Airport Admin | Pass | Read and edit |
+| Users and roles | ATC | Pass | Expected refusal |
+| Users and roles | Finance | Pass | Expected refusal |
+| Users and roles | Management | Pass | Expected refusal |
+| Airports | Airport Admin | Pass | Expected refusal |
+| Airports | ATC | Pass | Expected refusal |
+| Airports | Finance | Pass | Expected refusal |
+| Airports | Management | Pass | Expected refusal |
+| Aircraft type catalogue | Airport Admin | Pass | Read |
+| Aircraft type catalogue | ATC | Pass | Read |
+| Aircraft type catalogue | Finance | Pass | Read |
+| Aircraft type catalogue | Management | Pass | Read |
+| Create an Airport or add its first Airport Admin | Super Admin | Not testable: needs a typed password | API success covered by the Airports spec |
+| Airport-scoped routes | Super Admin | Not testable: needs a typed password | Exact refusal covered by the Endpoint refusals spec |
 
 The shell showed exactly the allowed page links for each role. The sign-in page and home were also checked. No document-level horizontal overflow was measured at either 1,440 px or 360 px. Each protected route was measured at 360 px under an applicable DAC role, with an expected refusal for the Super Admin page. The Super Admin browser exception still applies. This was a page-width check. Mobile interaction coverage is pending. No warnings or errors were captured during the sampled role navigation.
 
@@ -190,7 +229,7 @@ The browser showed the JSON status code field. The API integration assertions in
 |---|---|---|
 | `apps/api/src/tenancy/tenant-isolation.e2e.spec.ts` | Exact HTTP status, JSON body and content type for document and report refusals across Airport scope, signed-out sessions, the wrong Airport role, and Super Admin | `2292472` |
 
-All six typecheck tasks passed. The complete test run passed 382 tests across 37 files, up from 379. The API passed 282, the web passed 30, contracts passed 5, and UI passed 65. The remaining Step 3 scenarios and broader Step 4 gaps are still open.
+This first expansion passed all six typecheck tasks and 382 tests across 37 files, up from 379. The API passed 282, the web passed 30, contracts passed 5, and UI passed 65. Subsequent results are in Final verification.
 
 ### Isolated API test database
 
@@ -216,7 +255,7 @@ expect(body.invoices.find((row: { invoiceId: string }) => row.invoiceId === invo
   .toMatchObject({ currency: "BDT", balanceMinor: 6900 });
 ```
 
-Suggested ticket: Prevent duplicate Payment recording across tabs.
+Ticket [#51 · Prevent duplicate Payment recording across tabs](https://github.com/Aveshek-Singha/RunwayLedger-runway-operations-and-billing-for-airports/issues/51).
 
 ### Critical · Duplicate Credit Notes reduce the creditable amount twice
 
@@ -235,7 +274,7 @@ expect(creditNoteSchema.array().parse(body).filter((note) =>
   note.reason === "One local credit request")).toHaveLength(1);
 ```
 
-Suggested ticket: Prevent duplicate partial Credit Notes across tabs.
+Ticket [#52 · Prevent duplicate partial Credit Notes across tabs](https://github.com/Aveshek-Singha/RunwayLedger-runway-operations-and-billing-for-airports/issues/52).
 
 These snippets express the expected behavior against the existing fixtures. The browser reproductions supplied the failure evidence. The snippets were not run or committed.
 
@@ -258,20 +297,54 @@ Parsed both rebuilt document PDFs and all 27 rebuilt report files from Downloads
 | Sign-out from the other tab | Pass | The staged form lost its write controls. Back and Forward did not restore them during the check. |
 | Stale Airport | Pass | Switched the shared session from CXB to DAC. The staged CXB stand write returned “Airport not found”. The stand was absent after refresh. |
 | Refresh during staged form | Pass | Refresh cleared the draft and no record was created. |
-| API stopped | Partial | The live board showed “Could not refresh the live board”, “Failed to fetch”, and Retry. The API restarted, but the built-in browser was unavailable on resumption, so clicking Retry was not verified. |
+| API stopped and restarted | Pass for recovery | Refresh while the API was stopped showed “Could not refresh the live board”, “Failed to fetch”, and Retry. On restart the board returned to Live in Asia/Dhaka before the manual Retry click could land. |
 | Missing Tariff and Exchange rate | API coverage | Existing Arrival suite covers pending pricing without a Tariff and refusal without consuming an Invoice number when the required Exchange rate is missing. |
 
-## Final verification and remaining coverage
+## Real CXB document checks
 
-| Workspace | Baseline | Final passed |
-|---|---:|---:|
-| API | 279 | 283 |
-| Web | 30 | 30 |
-| Contracts | 5 | 5 |
-| UI | 65 | 65 |
-| UI preview | 0 | 0 |
-| Total | 379 | 383 |
+CXB ATC completed Departure TST620 from Stand A01 on runway 17/35. CXB Finance issued the BDT 36,372.19 Invoice and a BDT 2.00 partial Credit Note. The browser displayed Credit Note 3. The PDF links provided the real record IDs. After signing in as DAC Finance via the demo button, the DAC Invoice list contained no TST620.
 
-The isolated full suite passed all 383 tests across 37 files. Typecheck passed all six tasks. The added test in `apps/api/src/invoices/departure-invoices.e2e.spec.ts` (commit `0d0bbe1`) exercises the paired Movement through both Invoices, concurrent issuance, Credit Note creation and PDF, Payment and balance, and the matching revenue totals. It parses the Invoice pricing and Credit Note responses using their exported schemas.
+| Request as DAC Finance | Result in the built-in browser |
+|---|---|
+| `GET /invoices/<CXB Invoice ID>` and `GET /invoices/<CXB Invoice ID>/credit-notes/<CXB Credit Note ID>` on port 3001 | Both displayed “404” and “This page could not be found.” The web renders Invoice and Credit Note details inline on `/invoices`. These paths have no record detail handler. The web server logged 404 for each. |
+| `GET /airports/<DAC ID>/invoices/<CXB Invoice ID>/pdf` and `GET /airports/<DAC ID>/invoices/<CXB Invoice ID>/credit-notes` | Both displayed `{"message":"Invoice not found at this Airport","error":"Not Found","statusCode":404}` |
+| CXB Credit Note PDF under the foreign Invoice ID or an actual DAC Invoice ID with the DAC Airport prefix | Both displayed `{"message":"Credit Note not found for this Invoice","error":"Not Found","statusCode":404}` |
+| Both actual PDF links with the original CXB Airport prefix | Both displayed `{"message":"Airport not found","error":"Not Found","statusCode":404}` |
 
-The shared contracts package exposes several response shapes as TypeScript types only. The generic web API client consumes those through type assertions. Coverage does not include runtime parsing of every response, every marked refusal gap, the complete bad-input sweep, original Network-panel snapshots, executable injection payloads, or the browser navigation using real foreign document IDs. Existing API coverage checks foreign Credit Note IDs with current-Airport Invoices. The optional browser suite was skipped without adding dependencies.
+The browser showed no foreign document data or PDF bytes in these responses. The API integration test independently asserts HTTP 404, JSON content type and the exact response bodies for the real-document refusal routes.
+
+## Export inspection
+
+Read 18 CSV and 18 Excel report files from Downloads without opening them in a spreadsheet application. A CSV parser found no unescaped text cells beginning with `=`, `+`, `-` or `@`. Numeric values were treated as numbers for this check. Parsing the Excel worksheet XML found no formula cells. The CSV exporter checks leading formula markers on string values in `apps/api/src/reports/report-export.ts:18`. This inspection covers the downloaded report data. It does not establish how every input would behave if submitted to a form.
+
+## Tests added
+
+| File | Coverage | Commit |
+|---|---|---|
+| `apps/api/src/tenancy/endpoint-refusals.e2e.spec.ts` | 72 protected controller operations, with exact JSON and status for applicable refusals | `bad142d` |
+| `apps/api/src/invoices/departure-invoices.e2e.spec.ts` | Actual Invoice and Credit Note PDFs and list isolation, and issued pricing schema checks in the paired Arrival and Departure through revenue test | `7a38467` |
+| `apps/web/src/app/invoices/invoice-money.spec.ts` | Minor-unit parsing, validation, currency and credit-balance formatting | `936e0b4` |
+
+The chain in `0d0bbe1` uses concurrent issuance and checks that the Credit Note, Payment and outstanding balance reconcile to the revenue report. The existing Arrival suite uses `Promise.all` to verify that two Arrivals cannot both reserve one runway. The two billing concurrency regressions remain in the defect section as failure snippets.
+
+## Final verification
+
+| Workspace | Original baseline | Before closeout | Final passed |
+|---|---:|---:|---:|
+| API | 279 | 283 | 356 |
+| Web | 30 | 30 | 33 |
+| Contracts | 5 | 5 | 5 |
+| UI | 65 | 65 | 65 |
+| UI preview | 0 | 0 | 0 |
+| **Total** | **379** | **383** | **459** |
+
+The isolated full suite passed all 459 tests across 39 files. Both database URLs were set to `runwayledger_claude_test` for the test command. Typecheck passed all six tasks. The production build passed. Local dev servers started for this follow-up were stopped. The shared database stack was left running.
+
+## Not covered
+
+- The requested executable injection sweep was left unrun. The Bengali and emoji round-trip, comparison of existing PDF and report downloads, and passive CSV and Excel inspection are the recorded input and export evidence. They cannot establish injection resistance.
+- The built-in browser did not expose the original Network-panel bodies or transport statuses. Integration tests assert exact JSON and status for controller refusals. The browser verified the visible recovery from an API outage, which completed automatically before manual Retry could be exercised.
+- Invoice pricing and Credit Notes have response schemas. Other web response shapes use TypeScript types with no exported runtime schema on this branch. Their coverage is based on response values and document formats. The matrix lists the remaining generated authentication and socket behavior separately from the controller refusal coverage.
+- Super Admin browser checks are **Not testable: needs a typed password**. Existing API tests create an Airport and add its first Admin. The new suite asserts refusal on its Airport routes.
+- Mobile coverage measured page width at 360 px. A complete mobile interaction and bad-input sweep remains open. Existing API cases cover missing Tariff and Exchange rate, skipped steps and already-recorded actions.
+- The optional browser test package was skipped.
