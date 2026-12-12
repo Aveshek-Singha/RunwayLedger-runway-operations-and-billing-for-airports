@@ -1,20 +1,53 @@
 import type { FormEvent } from "react";
+import { Button, type Column, StatusBadge } from "@runwayledger/ui";
 import {
-  type Departure, DEPARTURE_STATE_LABELS, DELAY_REASON_LABELS, clearForTakeoffSchema, waitAtStandSchema,
+  type Departure, DELAY_REASON_LABELS, clearForTakeoffSchema, waitAtStandSchema,
 } from "@runwayledger/contracts";
 import { ClearanceControls, type MovementControls } from "./clearance-controls";
-import styles from "./arrivals.module.css";
+import styles from "../screen.module.css";
 
-export function DepartureRow({ movement, timezone, controls, elapsedMinutes = 0 }: {
-  movement: Departure;
-  timezone: string;
-  controls?: MovementControls;
-  elapsedMinutes?: number;
-}) {
-  const { state, stand, runway, delayReason } = movement.latestEntry;
+export function departureColumns(timezone: string, elapsedMinutes: number, waiting: boolean): Column<Departure>[] {
+  return [
+    { key: "flight", header: "Flight and aircraft", rowHeader: true, cell: (movement) => (
+      <span className={styles.cellStack}>
+        <span>{movement.flightNumber}</span>
+        <span>{movement.aircraft.registration}</span>
+        {movement.emergency ? <strong className={waiting ? styles.movementFlag : undefined}>Emergency</strong> : movement.priority && <strong>Priority</strong>}
+      </span>
+    ) },
+    { key: "state", header: "State", cell: (movement) => <StatusBadge kind="departure" state={movement.latestEntry.state} /> },
+    { key: "time", header: waiting ? "Requested" : "Since", emphasis: true, cell: (movement) => (
+      <MovementTime value={waiting ? movement.requestedAt : movement.latestEntry.occurredAt} timezone={timezone} />
+    ) },
+    { key: "waiting", header: "Waiting", cell: (movement) => movement.latestEntry.delayReason && (
+      <span className={styles.cellStack}>
+        <span>{(movement.waitingMinutes + elapsedMinutes).toFixed(1)} min waiting</span>
+        <span>{DELAY_REASON_LABELS[movement.latestEntry.delayReason]}</span>
+      </span>
+    ) },
+    { key: "stand", header: "Stand", cell: (movement) => movement.latestEntry.stand?.designator },
+    { key: "runway", header: "Runway", cell: (movement) => movement.latestEntry.runway?.designator },
+    { key: "operator", header: "Operator", cell: (movement) => (
+      <span className={styles.cellStack}>
+        <span>{movement.operator.name}</span>
+        {!movement.arrivalId && <span>No recorded Arrival</span>}
+      </span>
+    ) },
+  ];
+}
+
+export function MovementTime({ value, timezone }: { value: string; timezone: string }) {
+  return (
+    <time dateTime={value}>
+      {new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(new Date(value))}
+    </time>
+  );
+}
+
+export function DepartureActions({ movement, controls }: { movement: Departure; controls: MovementControls }) {
+  const { state, delayReason } = movement.latestEntry;
   const waiting = state === "takeoff_requested" || state === "waiting_at_stand";
-  const time = waiting ? movement.requestedAt : movement.latestEntry.occurredAt;
-  const command = (action: string, body?: object) => controls?.record(`${movement.id}/${action}`, body);
+  const command = (action: string, body?: object) => controls.record(`${movement.id}/${action}`, body);
 
   function wait(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -29,26 +62,8 @@ export function DepartureRow({ movement, timezone, controls, elapsedMinutes = 0 
   }
 
   return (
-    <article className={styles.card}>
-      <header className={styles.toolbar}>
-        <h3>{movement.flightNumber}</h3>
-        <strong>
-          {movement.emergency ? "Emergency · " : movement.priority ? "Priority · " : ""}{DEPARTURE_STATE_LABELS[state]}
-        </strong>
-      </header>
-      <p>
-        {movement.aircraft.registration} · {movement.operator.name}{stand && ` · Stand ${stand.designator}`}
-        {!movement.arrivalId && " · No recorded Arrival"}
-      </p>
-      <p>
-        {waiting && "Requested "}
-        <time dateTime={time}>{new Intl.DateTimeFormat("en-GB", {
-          dateStyle: "medium", timeStyle: "short", timeZone: timezone,
-        }).format(new Date(time))}</time>
-        {runway && ` · Runway ${runway.designator}`}
-      </p>
-      {delayReason && <p>{DELAY_REASON_LABELS[delayReason]} · {(movement.waitingMinutes + elapsedMinutes).toFixed(1)} min waiting</p>}
-      {controls && waiting && (
+    <div className={styles.stack}>
+      {waiting && (
         <ClearanceControls
           runways={controls.options.runways}
           disabled={controls.disabled}
@@ -59,11 +74,11 @@ export function DepartureRow({ movement, timezone, controls, elapsedMinutes = 0 
           hold={wait}
         />
       )}
-      {controls && state === "cleared_for_takeoff" && (
-        <button type="button" disabled={controls.disabled} onClick={() => void command("record-departure")}>
+      {state === "cleared_for_takeoff" && (
+        <Button size="small" type="button" disabled={controls.disabled} onClick={() => void command("record-departure")}>
           Record departure
-        </button>
+        </Button>
       )}
-    </article>
+    </div>
   );
 }

@@ -1,7 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { Button, type Column, ConfirmDialog, DataTable, type DataState, LoadingState, TextField, useToast } from "@runwayledger/ui";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { Screen, Section } from "../../screen";
+import styles from "../../screen.module.css";
 import {
   type Airport,
   type AirportMember,
@@ -11,18 +13,33 @@ import {
 } from "@runwayledger/contracts";
 import { api, issueMessages } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { AccessLoadError } from "../../access-load-error";
 import { basisPointsToVatPercent, vatPercentToBasisPoints } from "@/lib/vat";
+
+const airportColumns: Column<Airport>[] = [
+  { key: "name", header: "Name", rowHeader: true, cell: (airport) => airport.name },
+  { key: "icao", header: "ICAO", cell: (airport) => airport.icaoCode },
+  { key: "iata", header: "IATA", cell: (airport) => airport.iataCode },
+  { key: "timezone", header: "Timezone", cell: (airport) => airport.timezone },
+  { key: "currency", header: "Currency", cell: (airport) => airport.baseCurrency },
+  { key: "vat", header: "VAT", numeric: true, cell: (airport) => basisPointsToVatPercent(airport.vatRateBasisPoints) },
+];
 
 /** Super Admin: create Airports and add each one's first Airport Admin. */
 export default function AirportsAdminPage() {
-  const { data: session, isPending } = authClient.useSession();
-  const [airports, setAirports] = useState<Airport[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const lookup = authClient.useSession();
+  const { data: session, isPending } = lookup;
+  const [state, setState] = useState<DataState<Airport>>({ status: "loading" });
+  const [adding, setAdding] = useState<Airport | null>(null);
 
   const load = useCallback(async () => {
-    const result = await api<Airport[]>("/airports");
-    if (result.ok) setAirports(result.data);
-    else setError(result.message);
+    setState({ status: "loading" });
+    try {
+      const result = await api<Airport[]>("/airports");
+      setState(result.ok ? { status: "ready", rows: result.data } : { status: "error", message: result.message });
+    } catch {
+      setState({ status: "error", message: "Could not load Airports." });
+    }
   }, []);
 
   const isSuperAdmin = session?.user.role === SUPER_ADMIN_ROLE;
@@ -30,57 +47,45 @@ export default function AirportsAdminPage() {
     if (isSuperAdmin) void load();
   }, [isSuperAdmin, load]);
 
-  if (isPending) return null;
-  if (!isSuperAdmin) {
-    return (
-      <main>
-        <p>Only a Super Admin can manage Airports.</p>
-        <Link href="/">Home</Link>
-      </main>
-    );
-  }
-
   return (
-    <main>
-      <p>
-        <Link href="/">Home</Link>
-      </p>
-      <h1>Airports</h1>
-      {error && <p role="alert">{error}</p>}
-      <table>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>ICAO</th>
-            <th>IATA</th>
-            <th>Timezone</th>
-            <th>Currency</th>
-            <th>VAT</th>
-            <th>Add Airport Admin</th>
-          </tr>
-        </thead>
-        <tbody>
-          {airports.map((airport) => (
-            <tr key={airport.id}>
-              <td>{airport.name}</td>
-              <td>{airport.icaoCode}</td>
-              <td>{airport.iataCode}</td>
-              <td>{airport.timezone}</td>
-              <td>{airport.baseCurrency}</td>
-              <td>{basisPointsToVatPercent(airport.vatRateBasisPoints)}</td>
-              <td>
-                <AddAdminForm airportId={airport.id} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <CreateAirportForm onCreated={load} />
-    </main>
+    <Screen title="Airports">
+      {lookup.error ? <AccessLoadError lookup={lookup} /> : isPending ? <LoadingState label="Loading Airport access…" /> : !isSuperAdmin ? (
+        <p>Only a Super Admin can manage Airports.</p>
+      ) : (
+        <>
+          <Section title="Airports">
+            <DataTable
+              caption="Airports"
+              rowKey={(airport) => airport.id}
+              columns={[
+                ...airportColumns,
+                {
+                  key: "admin",
+                  header: "Add Airport Admin",
+                  cell: (airport) => (
+                    <Button size="small" onClick={() => setAdding(airport)}>
+                      Add Airport Admin
+                    </Button>
+                  ),
+                },
+              ]}
+              state={state}
+              empty={{ title: "No Airports yet", description: "Create an Airport, then add its first Airport Admin." }}
+              onRetry={load}
+            />
+          </Section>
+          <Section title="Create an Airport">
+            <CreateAirportForm onCreated={load} />
+          </Section>
+          <AddAdminForm airportId={adding?.id} airportName={adding?.name} onClose={() => setAdding(null)} />
+        </>
+      )}
+    </Screen>
   );
 }
 
 function CreateAirportForm({ onCreated }: { onCreated: () => Promise<void> }) {
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -111,47 +116,44 @@ function CreateAirportForm({ onCreated }: { onCreated: () => Promise<void> }) {
     }
     setError(null);
     formElement.reset();
+    toast.show({ title: `Created ${result.data.name}` });
     await onCreated();
   }
 
   return (
-    <form onSubmit={onSubmit}>
-      <h2>Create an Airport</h2>
-      <p>
-        <label>
-          Name <input name="name" required />
-        </label>
-      </p>
-      <p>
-        <label>
-          ICAO code <input name="icaoCode" required maxLength={4} />
-        </label>{" "}
-        <label>
-          IATA code <input name="iataCode" required maxLength={3} />
-        </label>
-      </p>
-      <p>
-        <label>
-          Timezone <input name="timezone" required defaultValue="Asia/Dhaka" />
-        </label>{" "}
-        <label>
-          Base currency <input name="baseCurrency" required defaultValue="BDT" maxLength={3} />
-        </label>{" "}
-        <label>
-          VAT rate (%) <input name="vat" required defaultValue="15" inputMode="decimal" />
-        </label>
-      </p>
+    <form className={styles.form} onSubmit={onSubmit}>
+      <div className={styles.fields}>
+        <TextField label="Name" name="name" required />
+        <TextField label="ICAO code" name="icaoCode" required maxLength={4} />
+        <TextField label="IATA code" name="iataCode" required maxLength={3} />
+        <TextField label="Timezone" name="timezone" required defaultValue="Asia/Dhaka" />
+        <TextField label="Base currency" name="baseCurrency" required defaultValue="BDT" maxLength={3} />
+        <TextField label="VAT rate (%)" name="vat" required defaultValue="15" inputMode="decimal" />
+      </div>
       {error && <p role="alert">{error}</p>}
-      <button type="submit">Create Airport</button>
+      <div>
+        <Button type="submit" variant="primary">Create Airport</Button>
+      </div>
     </form>
   );
 }
 
-function AddAdminForm({ airportId }: { airportId: string }) {
+function AddAdminForm({ airportId, airportName, onClose }: { airportId?: string; airportName?: string; onClose: () => void }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const inFlight = useRef(false);
+  const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const toast = useToast();
+
+  function close() {
+    setMessage(null);
+    formRef.current?.reset();
+    onClose();
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!airportId || inFlight.current) return;
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
     const password = String(form.get("password") ?? "");
@@ -164,28 +166,49 @@ function AddAdminForm({ airportId }: { airportId: string }) {
       setMessage(issueMessages(parsed.error.issues));
       return;
     }
-    const result = await api<AirportMember>(`/airports/${airportId}/admins`, { method: "POST", body: parsed.data });
-    if (!result.ok) {
-      setMessage(result.message);
-      return;
+    inFlight.current = true;
+    setPending(true);
+    setMessage(null);
+    try {
+      const result = await api<AirportMember>(`/airports/${airportId}/admins`, { method: "POST", body: parsed.data });
+      if (!result.ok) {
+        setMessage(result.message);
+        return;
+      }
+      toast.show({ title: `Added ${result.data.email} as Airport Admin` });
+      close();
+    } catch {
+      setMessage("Could not add the Airport Admin. Try again.");
+    } finally {
+      inFlight.current = false;
+      setPending(false);
     }
-    formElement.reset();
-    setMessage(`Added ${result.data.email} as Airport Admin`);
   }
 
   return (
-    <form onSubmit={onSubmit}>
-      <input name="name" placeholder="Name" required aria-label="Name" />{" "}
-      <input name="email" type="email" placeholder="Email" required aria-label="Email" />{" "}
-      <input
-        name="password"
-        type="password"
-        placeholder="Password (new users)"
-        aria-label="Password"
-        autoComplete="new-password"
-      />{" "}
-      <button type="submit">Add</button>
-      {message && <p role="status">{message}</p>}
-    </form>
+    <ConfirmDialog
+      open={airportId !== undefined}
+      title={`Add an Airport Admin to ${airportName ?? ""}?`}
+      confirmLabel="Add"
+      busy={pending}
+      onConfirm={() => formRef.current?.requestSubmit()}
+      onCancel={() => { if (!inFlight.current) close(); }}
+      error={message ?? undefined}
+    >
+      <form ref={formRef} className={styles.form} onSubmit={onSubmit}>
+        <TextField label="Name" name="name" placeholder="Name" required aria-label="Name" disabled={pending} />
+        <TextField label="Email" name="email" type="email" placeholder="Email" required aria-label="Email" disabled={pending} />
+        <TextField
+          label="Password"
+          name="password"
+          type="password"
+          placeholder="Password (new users)"
+          aria-label="Password"
+          autoComplete="new-password"
+          disabled={pending}
+        />
+        <button type="submit" hidden>Add</button>
+      </form>
+    </ConfirmDialog>
   );
 }

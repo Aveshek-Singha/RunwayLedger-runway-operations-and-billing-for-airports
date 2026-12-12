@@ -1,7 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Button, type Column, ConfirmDialog, DataTable, EmptyState, ErrorState, LoadingState, SelectField, TextField, useToast } from "@runwayledger/ui";
+import { Screen, Section } from "../../screen";
+import styles from "../../screen.module.css";
 import {
   type AirportMember,
   type AirportRole,
@@ -11,7 +13,7 @@ import {
   changeAirportMemberRoleSchema,
 } from "@runwayledger/contracts";
 import { api, type ApiResult, issueMessages } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
+import { AccessLoadError, useAirportAccess } from "../../access-load-error";
 
 const roleLabels: Record<AirportRole, string> = {
   airport_admin: "Airport Admin",
@@ -21,18 +23,12 @@ const roleLabels: Record<AirportRole, string> = {
 };
 
 export default function AirportUsersPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const role = authClient.useActiveMemberRole();
+  const { session, airport, role, loading, failed } = useAirportAccess();
 
   return (
-    <main>
-      <p>
-        <Link href="/">Home</Link>
-      </p>
-      <h1>Airport users</h1>
-      {session.isPending || airport.isPending || role.isPending ? (
-        <p>Loading Airport access…</p>
+    <Screen title="Airport users">
+      {failed ? <AccessLoadError lookup={failed} /> : loading ? (
+        <LoadingState label="Loading Airport access…" />
       ) : session.data && airport.data && role.data?.role === AIRPORT_ADMIN_ROLE ? (
         <AirportUsers
           key={`${airport.data.id}:${session.data.user.id}`}
@@ -44,7 +40,7 @@ export default function AirportUsersPage() {
       ) : (
         <p>Only an Airport Admin can manage users at the active Airport.</p>
       )}
-    </main>
+    </Screen>
   );
 }
 
@@ -61,8 +57,15 @@ function AirportUsers({
 }) {
   const path = `/airports/${airportId}/members`;
   const [members, setMembers] = useState<AirportMember[] | null>(null);
-  const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [pending, setPending] = useState(false);
+  const [changing, setChanging] = useState<AirportMember | null>(null);
+  const [removing, setRemoving] = useState<AirportMember | null>(null);
+  const [actionError, setActionError] = useState<string>();
+  const roleForm = useRef<HTMLFormElement>(null);
+  const toast = useToast();
+  const member = changing;
 
   useEffect(() => {
     let cancelled = false;
@@ -70,25 +73,30 @@ function AirportUsers({
       .then((result) => {
         if (cancelled) return;
         if (result.ok) setMembers(result.data);
-        else setFeedback({ text: result.message, error: true });
+        else setLoadError(result.message);
       })
       .catch(() => {
-        if (!cancelled) setFeedback({ text: "Could not load Airport users.", error: true });
+        if (!cancelled) setLoadError("Could not load Airport users.");
       });
     return () => {
       cancelled = true;
     };
-  }, [path]);
+  }, [path, attempt]);
 
   async function save<T>(request: () => Promise<ApiResult<T>>, onSuccess: (data: T) => string) {
     setPending(true);
-    setFeedback(null);
+    setActionError(undefined);
+    function reportError(message: string) {
+      if (changing || removing) setActionError(message);
+      else toast.show({ tone: "error", title: message });
+    }
     try {
       const result = await request();
-      setFeedback(result.ok ? { text: onSuccess(result.data) } : { text: result.message, error: true });
+      if (result.ok) toast.show({ title: onSuccess(result.data) });
+      else reportError(result.message);
       if (!result.ok && result.status === 403) onAccessChanged();
     } catch {
-      setFeedback({ text: "Could not save the change. Try again.", error: true });
+      reportError("Could not save the change. Try again.");
     } finally {
       setPending(false);
     }
@@ -105,7 +113,7 @@ function AirportUsers({
       role: data.get("role"),
     });
     if (!parsed.success) {
-      setFeedback({ text: issueMessages(parsed.error.issues), error: true });
+      toast.show({ tone: "error", title: issueMessages(parsed.error.issues) });
       return;
     }
     await save(() => api<AirportMember>(path, { method: "POST", body: parsed.data }), (member) => {
@@ -119,19 +127,26 @@ function AirportUsers({
     event.preventDefault();
     const parsed = changeAirportMemberRoleSchema.safeParse({ role: new FormData(event.currentTarget).get("role") });
     if (!parsed.success) {
-      setFeedback({ text: issueMessages(parsed.error.issues), error: true });
+      setActionError(issueMessages(parsed.error.issues));
       return;
     }
     await save(() => api<AirportMember>(`${path}/${userId}`, { method: "PATCH", body: parsed.data }), (updated) => {
       setMembers((current) => current?.map((member) => (member.userId === userId ? updated : member)) ?? null);
+      setChanging(null);
       if (userId === viewerId) onAccessChanged();
       return `Changed ${updated.email} to ${roleLabels[updated.role]}.`;
     });
   }
 
-  async function removeMember(member: AirportMember) {
+  function removeMember(member: AirportMember) {
+    setActionError(undefined);
+    setRemoving(member);
+  }
+
+  async function confirmRemoval(member: AirportMember) {
     await save(() => api<void>(`${path}/${member.userId}`, { method: "DELETE" }), () => {
       setMembers((current) => current?.filter((item) => item.userId !== member.userId) ?? null);
+      setRemoving(null);
       if (member.userId === viewerId) onAccessChanged();
       return `Removed ${member.email} from ${airportName}.`;
     });
@@ -139,99 +154,117 @@ function AirportUsers({
 
   const canManage = members?.some((member) => member.userId === viewerId && member.role === AIRPORT_ADMIN_ROLE);
 
+  const columns: Column<AirportMember>[] = [
+    { key: "name", header: "Name", rowHeader: true, cell: (member) => <span className={styles.wrap}>{member.name}</span> },
+    { key: "email", header: "Email", cell: (member) => <span className={styles.wrap}>{member.email}</span> },
+    {
+      key: "role",
+      header: "Airport role",
+      cell: (member) => (
+        <div className={styles.actionGroup}>
+          <span>{roleLabels[member.role]}</span>
+          <Button size="small" disabled={pending} onClick={() => {
+            setActionError(undefined);
+            setChanging(member);
+          }} aria-label={`Change role for ${member.email}`}>
+            Change role
+          </Button>
+        </div>
+      ),
+    },
+    {
+      key: "access",
+      header: "Remove access",
+      cell: (member) => (
+        <div>
+          <Button
+            type="button"
+            size="small"
+            disabled={pending}
+            aria-label={`Remove ${member.email}`}
+            onClick={() => void removeMember(member)}
+          >
+            Remove
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <section>
-      <h2>{airportName}</h2>
-      {feedback && <p role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
-      {!members && !feedback && <p>Loading users…</p>}
-      {members && !canManage && <p>Only an Airport Admin can manage users at the active Airport.</p>}
+    <>
+      <Section title={airportName}>
+        {loadError ? (
+          <ErrorState title="Could not load Airport users" message={loadError} onRetry={() => {
+            setLoadError(null);
+            setAttempt((value) => value + 1);
+          }} />
+        ) : !members ? (
+          <LoadingState label="Loading users…" />
+        ) : members.length === 0 ? (
+          <EmptyState title="No Airport users" description="Only an Airport Admin can manage users at the active Airport." />
+        ) : !canManage ? (
+          <p>Only an Airport Admin can manage users at the active Airport.</p>
+        ) : (
+          <DataTable
+            caption="Airport users"
+            columns={columns}
+            state={{ status: "ready", rows: members }}
+            rowKey={(member) => member.userId}
+          />
+        )}
+      </Section>
       {canManage && (
-        <>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Email</th>
-                <th scope="col">Airport role</th>
-                <th scope="col">Remove access</th>
-              </tr>
-            </thead>
-            <tbody>
-              {members?.map((member) => (
-                <tr key={member.userId}>
-                  <td>{member.name}</td>
-                  <td>{member.email}</td>
-                  <td>
-                    <form onSubmit={(event) => void changeRole(event, member.userId)}>
-                      <select
-                        key={member.role}
-                        name="role"
-                        defaultValue={member.role}
-                        aria-label={`Airport role for ${member.email}`}
-                        disabled={pending}
-                      >
-                        <RoleOptions />
-                      </select>{" "}
-                      <button type="submit" disabled={pending} aria-label={`Save role for ${member.email}`}>
-                        Save role
-                      </button>
-                    </form>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      disabled={pending}
-                      aria-label={`Remove ${member.email}`}
-                      onClick={() => void removeMember(member)}
-                    >
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <form onSubmit={(event) => void addMember(event)}>
-            <h2>Add user</h2>
-            <fieldset disabled={pending}>
-              <p>
-                <label>
-                  Name <input name="name" autoComplete="off" maxLength={120} required />
-                </label>
-              </p>
-              <p>
-                <label>
-                  Email <input type="email" name="email" autoComplete="off" required />
-                </label>
-              </p>
-              <p>
-                <label>
-                  Password (new users only){" "}
-                  <input type="password" name="password" autoComplete="new-password" minLength={8} maxLength={128} />
-                </label>
-              </p>
-              <p>
-                <label>
-                  Airport role{" "}
-                  <select name="role" defaultValue="" required>
-                    <option value="" disabled>
-                      Choose a role
-                    </option>
-                    <RoleOptions />
-                  </select>
-                </label>
-              </p>
-              <button type="submit">Add user</button>
+        <Section title="Add user">
+          <form className={styles.form} onSubmit={(event) => void addMember(event)}>
+            <fieldset className={styles.fields} disabled={pending}>
+              <TextField label="Name" name="name" autoComplete="off" maxLength={120} required />
+              <TextField label="Email" type="email" name="email" autoComplete="off" required />
+              <TextField label="Password (new users only)" type="password" name="password" autoComplete="new-password" minLength={8} maxLength={128} />
+              <SelectField label="Airport role" name="role" defaultValue="" required placeholder="Choose a role" options={roleOptions} />
             </fieldset>
+            <div><Button type="submit" variant="primary" disabled={pending}>Add user</Button></div>
           </form>
-        </>
+        </Section>
       )}
-    </section>
+      <ConfirmDialog
+        open={changing !== null}
+        title={`Change the role for ${changing?.email ?? ""}?`}
+        confirmLabel="Save role"
+        busy={pending}
+        error={actionError}
+        onCancel={() => setChanging(null)}
+        onConfirm={() => roleForm.current?.requestSubmit()}
+      >
+        {member && (
+          <form key={member.userId} ref={roleForm} onSubmit={(event) => void changeRole(event, member.userId)}>
+            <SelectField
+              key={member.role}
+              name="role"
+              label={`Airport role for ${member.email}`}
+              defaultValue={member.role}
+              aria-label={`Airport role for ${member.email}`}
+              disabled={pending}
+              options={roleOptions}
+            />
+            <button type="submit" hidden aria-label={`Save role for ${member.email}`}>Save role</button>
+          </form>
+        )}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={removing !== null}
+        title={`Remove ${removing?.email ?? ""} from ${airportName}?`}
+        confirmLabel="Remove access"
+        tone="danger"
+        busy={pending}
+        error={actionError}
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => { if (removing) void confirmRemoval(removing); }}
+      >
+        <p>Removes access to this Airport. The user keeps access to their other Airports.</p>
+      </ConfirmDialog>
+    </>
   );
 }
 
-function RoleOptions() {
-  return AIRPORT_ROLES.map((role) => (
-    <option key={role} value={role}>{roleLabels[role]}</option>
-  ));
-}
+const roleOptions = AIRPORT_ROLES.map((role) => ({ value: role, label: roleLabels[role] }));

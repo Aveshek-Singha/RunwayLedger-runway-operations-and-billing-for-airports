@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useRef, useState } from "react";
+import { Button, NumberField, SelectField, TextField } from "@runwayledger/ui";
 import {
   type AirportMember,
   changeTariffVersionSchema,
@@ -10,7 +11,7 @@ import {
   TARIFF_UNIT_BASES,
 } from "@runwayledger/contracts";
 import { issueMessages } from "@/lib/api";
-import styles from "./tariffs.module.css";
+import styles from "../screen.module.css";
 
 const bases = [...TARIFF_UNIT_BASES, "perHour", "perMinute", "percentage"] as const;
 type Basis = (typeof bases)[number];
@@ -113,23 +114,19 @@ export function TariffEditor({
   }
 
   return (
-    <form onSubmit={submit} className={styles.editor}>
-      <fieldset disabled={saving}>
+    <form onSubmit={submit} className={styles.form}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>{version ? `Edit version from ${version.effectiveFrom}` : "New Tariff version"}</legend>
         <div className={styles.fields}>
-          {!version && (
-            <label>
-              Effective from
-              <input type="date" name="effective-from" required />
-            </label>
-          )}
-          <label>
-            Approver
-            <select name="approver" defaultValue={priorApproverLeft ? "" : approvedById} required>
-              <option value="" disabled>Choose an Airport member</option>
-              {members.map((member) => <option key={member.userId} value={member.userId}>{member.name}</option>)}
-            </select>
-          </label>
+          {!version && <TextField label="Effective from" type="date" name="effective-from" required />}
+          <SelectField
+            label="Approver"
+            name="approver"
+            defaultValue={priorApproverLeft ? "" : approvedById}
+            required
+            placeholder="Choose an Airport member"
+            options={members.map((member) => ({ value: member.userId, label: member.name }))}
+          />
         </div>
         {!version && latestDate && <p>Choose a date after {latestDate}. The previous version ends on the new date.</p>}
         {rules.map(({ id, initial }, index) => (
@@ -137,12 +134,12 @@ export function TariffEditor({
             remove={rules.length > 1 ? () => setRules((rows) => rows.filter((row) => row.id !== id)) : undefined} />
         ))}
         <div className={styles.actions}>
-          <button type="button" onClick={() => {
+          <Button type="button" onClick={() => {
             const id = nextId.current++;
             setRules((rows) => [...rows, { id }]);
-          }}>Add rule</button>
-          <button type="submit">{saving ? "Saving…" : "Save version"}</button>
-          <button type="button" onClick={cancel}>Cancel</button>
+          }}>Add rule</Button>
+          <Button type="submit" variant="primary" busy={saving}>{saving ? "Saving…" : "Save version"}</Button>
+          <Button type="button" onClick={cancel}>Cancel</Button>
         </div>
         {error && <p role="alert">{error}</p>}
       </fieldset>
@@ -159,52 +156,48 @@ function RuleFields({ id, number, initial, remove }: {
   const name = (field: string) => `rule-${id}-${field}`;
 
   return (
-    <fieldset>
+    <fieldset className={styles.fieldset}>
       <legend>Rule {number}</legend>
       <div className={styles.fields}>
-        <label>
-          Charge type
-          <input name={name("charge")} defaultValue={initial?.chargeType} maxLength={120} required />
-        </label>
-        <label>
-          Basis
-          <select name={name("basis")} value={basis} onChange={(event) => {
+        <TextField label="Charge type" name={name("charge")} defaultValue={initial?.chargeType} maxLength={120} required />
+        <SelectField
+          label="Basis"
+          name={name("basis")}
+          value={basis}
+          options={bases.map((value) => ({ value, label: basisLabels[value] }))}
+          onChange={(event) => {
             const value = bases.find((option) => option === event.target.value);
             if (value) setBasis(value);
-          }}>
-            {bases.map((option) => <option key={option} value={option}>{basisLabels[option]}</option>)}
-          </select>
-        </label>
+          }}
+        />
         {(basis === "perHour" || basis === "perMinute") && (
-          <label>
-            Time
-            <select name={name("time")} defaultValue={initial && "time" in initial ? initial.time : "holding"}>
-              <option value="holding">Holding</option>
-              <option value="parking">Parking</option>
-            </select>
-          </label>
+          <SelectField
+            label="Time"
+            name={name("time")}
+            defaultValue={initial && "time" in initial ? initial.time : "holding"}
+            options={[{ value: "holding", label: "Holding" }, { value: "parking", label: "Parking" }]}
+          />
         )}
         {basis === "percentage" ? (
           <>
-            <label>
-              Effect
-              <select name={name("effect")} defaultValue={initial?.basis === "percentage" ? initial.effect : "surcharge"}>
-                <option value="surcharge">Surcharge</option>
-                <option value="discount">Discount</option>
-              </select>
-            </label>
+            <SelectField
+              label="Effect"
+              name={name("effect")}
+              defaultValue={initial?.basis === "percentage" ? initial.effect : "surcharge"}
+              options={[{ value: "surcharge", label: "Surcharge" }, { value: "discount", label: "Discount" }]}
+            />
             <Rate label="Rate (basis points)" name={name("basis-points")}
               initial={initial?.basis === "percentage" ? initial.rateBps : undefined} />
           </>
         ) : (
           <>
-            <label>
-              Rate type
-              <select name={name("rate-type")} value={rateType} onChange={(event) => setRateType(event.target.value)}>
-                <option value="single">Single rate</option>
-                <option value="slabs">Slabs</option>
-              </select>
-            </label>
+            <SelectField
+              label="Rate type"
+              name={name("rate-type")}
+              value={rateType}
+              onChange={(event) => setRateType(event.target.value)}
+              options={[{ value: "single", label: "Single rate" }, { value: "slabs", label: "Slabs" }]}
+            />
             {rateType === "single" && (
               <Rate label="Rate (paisa)" name={name("rate")} initial={initial && "rateMinor" in initial ? initial.rateMinor : undefined} />
             )}
@@ -213,41 +206,35 @@ function RuleFields({ id, number, initial, remove }: {
       </div>
       {basis !== "percentage" && rateType === "slabs" && <SlabFields id={id} initial={initialSlabs} />}
       <details open={initial?.conditions && Object.keys(initial.conditions).length > 0 ? true : undefined}>
-        <summary>Movement conditions</summary>
+        <summary className={styles.disclosure}>Movement conditions</summary>
         <div className={styles.fields}>
           {choices.map(({ name: key, label, options }) => (
-            <label key={key}>
-              {label}
-              <select name={name(key)} defaultValue={initial?.conditions?.[key] ?? ""}>
-                <option value="">Any</option>
-                {options.map((option) => <option key={option} value={option}>{option}</option>)}
-              </select>
-            </label>
+            <SelectField
+              key={key}
+              label={label}
+              name={name(key)}
+              defaultValue={initial?.conditions?.[key] ?? ""}
+              options={[{ value: "", label: "Any" }, ...options.map((value) => ({ value, label: value }))]}
+            />
           ))}
           {flags.map(({ name: key, label }) => (
-            <label key={key}>
-              {label}
-              <select name={name(key)} defaultValue={String(initial?.conditions?.[key] ?? "")}>
-                <option value="">Any</option>
-                <option value="true">Yes</option>
-                <option value="false">No</option>
-              </select>
-            </label>
+            <SelectField
+              key={key}
+              label={label}
+              name={name(key)}
+              defaultValue={String(initial?.conditions?.[key] ?? "")}
+              options={[{ value: "", label: "Any" }, { value: "true", label: "Yes" }, { value: "false", label: "No" }]}
+            />
           ))}
         </div>
       </details>
-      {remove && <button type="button" onClick={remove}>Remove rule {number}</button>}
+      {remove && <Button type="button" onClick={remove}>Remove rule {number}</Button>}
     </fieldset>
   );
 }
 
 function Rate({ name, label, initial }: { name: string; label: string; initial?: number }) {
-  return (
-    <label>
-      {label}
-      <input type="number" step="1" min="0" required name={name} defaultValue={initial} />
-    </label>
-  );
+  return <NumberField label={label} type="number" step="1" min="0" required name={name} defaultValue={initial} />;
 }
 
 function SlabFields({ id, initial }: {
@@ -258,26 +245,31 @@ function SlabFields({ id, initial }: {
   );
   const nextId = useRef(bounds.length);
   return (
-    <fieldset>
+    <fieldset className={styles.fieldset}>
       <legend>Slabs</legend>
       {bounds.map(({ key, slab }, index) => (
         <div className={styles.fields} key={key}>
-          <label>
-            Slab {index + 1} upper limit (cumulative)
-            <input type="number" step="any" min="0" name={`rule-${id}-bound`} required defaultValue={slab?.upTo ?? undefined} />
-          </label>
+          <NumberField
+            label={`Slab ${index + 1} upper limit (cumulative)`}
+            type="number"
+            step="any"
+            min="0"
+            name={`rule-${id}-bound`}
+            required
+            defaultValue={slab?.upTo ?? undefined}
+          />
           <Rate name={`rule-${id}-slab-rate`} label={`Slab ${index + 1} rate (paisa)`} initial={slab?.rateMinor} />
-          <button type="button" onClick={() => setBounds((rows) => rows.filter((row) => row.key !== key))}>
+          <Button type="button" onClick={() => setBounds((rows) => rows.filter((row) => row.key !== key))}>
             Remove slab {index + 1}
-          </button>
+          </Button>
         </div>
       ))}
       <div className={styles.fields}>
         <Rate name={`rule-${id}-slab-rate`} label="Rate above the last limit (paisa)" initial={initial?.at(-1)?.rateMinor} />
-        <button type="button" onClick={() => {
+        <Button type="button" onClick={() => {
           const key = nextId.current++;
           setBounds((rows) => [...rows, { key, slab: undefined }]);
-        }}>Add slab limit</button>
+        }}>Add slab limit</Button>
       </div>
     </fieldset>
   );
@@ -293,17 +285,17 @@ export function RuleSummary({ rule }: { rule: TariffRuleInput }) {
   ].filter(Boolean);
   return (
     <>
-      <strong>{rule.chargeType}</strong> · {basisLabels[rule.basis]}{" "}
+      <strong>{rule.chargeType}</strong>, {basisLabels[rule.basis]}{" "}
       {"time" in rule && `(${rule.time})`}
       {rule.basis === "percentage"
-        ? ` · ${rule.rateBps / 100}% ${rule.effect}`
-        : "rateMinor" in rule && ` · ${rule.rateMinor} paisa`}
-      {conditions.length > 0 && <div>{conditions.join(" · ")}</div>}
+        ? `, ${rule.rateBps / 100}% ${rule.effect}`
+        : "rateMinor" in rule && `, ${rule.rateMinor} paisa`}
+      {conditions.length > 0 && <div>{conditions.join(", ")}</div>}
       {"slabs" in rule && (
         <ul>
           {rule.slabs.map((slab) => (
             <li key={slab.upTo ?? "open"}>
-              {slab.upTo === null ? "Remaining units" : `Up to ${slab.upTo} cumulative units`} · {slab.rateMinor} paisa
+              {slab.upTo === null ? "Remaining units" : `Up to ${slab.upTo} cumulative units`}, {slab.rateMinor} paisa
             </li>
           ))}
         </ul>

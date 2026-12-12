@@ -1,32 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Button, type Column, DataTable, ErrorState, LoadingState, useToast } from "@runwayledger/ui";
+import { Screen, Section } from "../screen";
 import { type Airport, AIRPORT_ADMIN_ROLE, type AirportMember, type TariffVersion } from "@runwayledger/contracts";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
-import layout from "../configuration/configuration.module.css";
+import { AccessLoadError, useAirportAccess } from "../access-load-error";
+import styles from "../screen.module.css";
 import { RuleSummary, TariffEditor } from "./tariff-editor";
-import styles from "./tariffs.module.css";
 
 export default function TariffsPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const role = authClient.useActiveMemberRole();
+  const { session, airport, role, loading, failed } = useAirportAccess();
 
   return (
-    <main className={layout.page}>
-      <Link href="/">Home</Link>
-      <h1>Tariff versions</h1>
-      {session.isPending || airport.isPending || role.isPending ? (
-        <p>Loading Airport access…</p>
+    <Screen title="Tariff versions">
+      {failed ? <AccessLoadError lookup={failed} /> : loading ? (
+        <LoadingState label="Loading Airport access…" />
       ) : session.data && airport.data && role.data?.role === AIRPORT_ADMIN_ROLE ? (
         <TariffVersions key={`${airport.data.id}:${session.data.user.id}`}
           airportId={airport.data.id} actorId={session.data.user.id} />
       ) : (
         <p>Only an Airport Admin can manage Tariff versions at the active Airport.</p>
       )}
-    </main>
+    </Screen>
   );
 }
 
@@ -44,7 +41,14 @@ function TariffVersions({ airportId, actorId }: { airportId: string; actorId: st
   const [versions, setVersions] = useState<TariffVersion[]>();
   const [editor, setEditor] = useState<"new" | TariffVersion>();
   const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const notice = useRef<number>(undefined);
+  const toast = useToast();
+
+  function setNotice(message?: string) {
+    if (notice.current !== undefined) toast.dismiss(notice.current);
+    notice.current = message === undefined ? undefined : toast.show({ title: message });
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -60,7 +64,7 @@ function TariffVersions({ airportId, actorId }: { airportId: string; actorId: st
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load Tariff versions.");
     });
     return () => { cancelled = true; };
-  }, [airportPath, path]);
+  }, [airportPath, path, attempt]);
 
   async function save(body: object, versionId?: string) {
     const response = await api<TariffVersion>(versionId ? `${path}/${versionId}` : path, {
@@ -78,17 +82,46 @@ function TariffVersions({ airportId, actorId }: { airportId: string; actorId: st
     }
   }
 
+  function retry() {
+    setError(undefined);
+    setAttempt((value) => value + 1);
+  }
+
   if (!airport || !versions) {
-    return error ? <p role="alert">{error}</p> : <p>Loading Tariff versions…</p>;
+    return error
+      ? <ErrorState title="Could not load Tariff versions" message={error} onRetry={retry} />
+      : <LoadingState label="Loading Tariff versions…" />;
   }
 
   const mayWrite = airport.baseCurrency === "BDT";
+  const columns: Column<TariffVersion>[] = [
+    { key: "effective", header: "Effective from", rowHeader: true, cell: (version) => version.effectiveFrom },
+    { key: "end", header: "End date", cell: (version) => version.effectiveTo ? `Ends before ${version.effectiveTo}` : "Open-ended" },
+    { key: "approver", header: "Approved by", cell: (version) => <span className={styles.wrap}>{version.approvedByName}</span> },
+    { key: "status", header: "Status", cell: (version) => version.usedAt ? "Locked after pricing a Movement" : null },
+    { key: "rules", header: "Rules", cell: (version) => (
+      <details>
+        <summary className={styles.disclosure}>View rules ({version.rules.length})</summary>
+        <DataTable
+          caption={`Rules effective from ${version.effectiveFrom}`}
+          columns={[{ key: "rule", header: "Rule", rowHeader: true, cell: (row) => <RuleSummary rule={row.rule} /> }]}
+          state={{ status: "ready", rows: version.rules.map((rule, index) => ({ rule, index })) }}
+          rowKey={(row) => String(row.index)}
+          empty={{ title: "No rules", description: "A Tariff version lists its pricing rules here." }}
+        />
+      </details>
+    ) },
+  ];
   return (
     <>
-      <p>{airport.name} · {airport.baseCurrency} · {airport.timezone} · <Link href="/configuration#audit-log">Airport audit log</Link></p>
+      <div className={styles.meta}>
+        <span>{airport.name}</span>
+        <span>{airport.baseCurrency}</span>
+        <span>{airport.timezone}</span>
+        <Link href="/configuration#audit-log">Airport audit log</Link>
+      </div>
       {!mayWrite && <p>Tariff version creation is available for BDT Airports.</p>}
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <ErrorState title="Could not reload the Tariff timeline" message={error} onRetry={retry} />}
       {editor ? (
         <TariffEditor
           key={editor === "new" ? "new" : editor.id}
@@ -96,30 +129,20 @@ function TariffVersions({ airportId, actorId }: { airportId: string; actorId: st
           version={editor === "new" ? undefined : editor} save={save} cancel={() => setEditor(undefined)}
         />
       ) : mayWrite && (
-        <button type="button" onClick={() => { setNotice(undefined); setEditor("new"); }}>New Tariff version</button>
+        <div><Button type="button" variant="primary" onClick={() => { setNotice(undefined); setEditor("new"); }}>New Tariff version</Button></div>
       )}
-      <section className={layout.section} aria-label="Tariff timeline">
-        {versions.length === 0 && <p>No Tariff versions yet.</p>}
-        {versions.map((version) => (
-          <article key={version.id} className={styles.version}>
-            <h2>Effective from {version.effectiveFrom}</h2>
-            <p>
-              {version.effectiveTo ? `Ends before ${version.effectiveTo}` : "Open-ended"}
-              {" · Approved by "}{version.approvedByName}
-              {version.usedAt && " · Locked after pricing a Movement"}
-            </p>
-            {mayWrite && !version.usedAt && !editor && (
-              <button type="button" onClick={() => { setNotice(undefined); setEditor(version); }}>Edit version</button>
-            )}
-            <details>
-              <summary>View rules ({version.rules.length})</summary>
-              <ol>
-                {version.rules.map((rule, index) => <li key={index}><RuleSummary rule={rule} /></li>)}
-              </ol>
-            </details>
-          </article>
-        ))}
-      </section>
+      <Section title="Tariff timeline">
+        <DataTable
+          caption="Tariff timeline"
+          columns={columns}
+          rowKey={(version) => version.id}
+          state={{ status: "ready", rows: versions }}
+          empty={{ title: "No Tariff versions yet.", description: mayWrite ? "Create a Tariff version to set the Airport’s charges." : "Tariff version creation is available for BDT Airports." }}
+          rowActions={mayWrite && !editor ? (version) => (
+            !version.usedAt && <Button type="button" size="small" onClick={() => { setNotice(undefined); setEditor(version); }}>Edit version</Button>
+          ) : undefined}
+        />
+      </Section>
     </>
   );
 }

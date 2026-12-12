@@ -1,18 +1,22 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import {
   type CreditNote, type DraftInvoice, type InvoicePricing, type IssueCreditNoteInput,
   creditableInvoiceLines, issueCreditNoteSchema,
 } from "@runwayledger/contracts";
+import { AirportTime, Button, Checkbox, type Column, ConfirmDialog, DataTable, ErrorState, SelectField, TextField } from "@runwayledger/ui";
 import { api, issueMessages } from "@/lib/api";
 import { apiUrl } from "@/lib/api-status";
+import screenStyles from "../screen.module.css";
 import { formatMinor, parseMinor } from "./invoice-money";
+import styles from "./invoices.module.css";
 
 type Mode = IssueCreditNoteInput["mode"];
 
-export function CreditNotes({ invoice, pricing, path, onIssued }: {
+export function CreditNotes({ invoice, pricing, path, timezone, onIssued }: {
   invoice: DraftInvoice;
   pricing: InvoicePricing;
   path: string;
+  timezone: string;
   onIssued: () => Promise<void>;
 }) {
   const [notes, setNotes] = useState<CreditNote[]>();
@@ -21,6 +25,8 @@ export function CreditNotes({ invoice, pricing, path, onIssued }: {
   const [loadError, setLoadError] = useState("");
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
+  const [confirming, setConfirming] = useState<IssueCreditNoteInput | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const money = (minor: number) => formatMinor(minor, invoice.currency);
 
   async function load() {
@@ -41,10 +47,10 @@ export function CreditNotes({ invoice, pricing, path, onIssued }: {
     setBusy(false);
   }
 
-  async function issue(event: FormEvent<HTMLFormElement>) {
+  function prepareCredit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const values = new FormData(form);
+    if (busy) return;
+    const values = new FormData(event.currentTarget);
     const reason = values.get("reason");
     const parsed = issueCreditNoteSchema.safeParse(
       mode === "amount" ? { mode, reason, amountMinor: parseMinor(values.get("amount")) }
@@ -56,19 +62,25 @@ export function CreditNotes({ invoice, pricing, path, onIssued }: {
       setFormError(issueMessages(parsed.error.issues));
       return;
     }
+    setFormError("");
+    setConfirming(parsed.data);
+  }
 
+  async function issue() {
+    if (!confirming || busy) return;
     setBusy(true);
     setFormError("");
     try {
-      const result = await api<CreditNote>(path, { method: "POST", body: parsed.data });
+      const result = await api<CreditNote>(path, { method: "POST", body: confirming });
       if (!result.ok) {
         setFormError(result.message);
         if (result.status === 409) await load();
         return;
       }
       setNotice(`Credit Note ${result.data.creditNoteNumber} issued.`);
-      form.reset();
+      formRef.current?.reset();
       setMode("full");
+      setConfirming(null);
       await Promise.all([load(), onIssued()]);
     } catch (problem) {
       setFormError(problem instanceof Error ? problem.message : "Could not issue the Credit Note.");
@@ -80,45 +92,69 @@ export function CreditNotes({ invoice, pricing, path, onIssued }: {
   const remaining = notes?.reduce((amount, note) => amount - note.amountMinor, pricing.totalMinor);
   const creditedLines = new Set(notes?.flatMap((note) => note.lineKeys));
   const lines = creditableInvoiceLines(pricing, invoice.manualLines).filter(({ key }) => !creditedLines.has(key));
+  const columns: Column<CreditNote>[] = [
+    { key: "number", header: "Credit Note", rowHeader: true, cell: (note) => note.creditNoteNumber },
+    { key: "issued", header: "Issued", cell: (note) => <AirportTime value={note.issuedAt} timeZone={timezone} style="date" /> },
+    { key: "amount", header: "Amount", numeric: true, cell: (note) => money(note.amountMinor) },
+    { key: "reason", header: "Reason", cell: (note) => <span className={screenStyles.wrap}>{note.reason}</span> },
+  ];
 
-  return <details onToggle={(event) => {
+  return <details className={styles.creditNotes} onToggle={(event) => {
     if (event.currentTarget.open && !notes && !busy && !loadError) void refresh();
   }}>
     <summary>Credit Notes</summary>
-    {notice && <p role="status">{notice}</p>}
-    {busy && !notes && <p role="status">Loading Credit Notes…</p>}
-    {loadError && <p role="alert">{loadError}{" "}
-      <button type="button" disabled={busy} onClick={() => void refresh()}>Retry</button>
-    </p>}
-    {notes?.length === 0 && <p>No Credit Notes issued.</p>}
-    {!!notes?.length && <ul>
-      {notes.map((note) => <li key={note.id}>
-        Credit Note {note.creditNoteNumber} · {money(note.amountMinor)} · {note.reason}{" "}
-        <a href={apiUrl(`${path}/${note.id}/pdf`)}>Download Credit Note {note.creditNoteNumber} PDF</a>
-      </li>)}
-    </ul>}
-    {remaining !== undefined && <p>Remaining amount available to credit: {money(remaining)}</p>}
-    {formError && <p role="alert">{formError}</p>}
-    {remaining !== undefined && remaining > 0 && <form onSubmit={issue}>
-      <fieldset disabled={busy}>
-        <legend>Issue Credit Note</legend>
-        <label>Credit method
-          <select value={mode} onChange={(event) => setMode(event.currentTarget.value as Mode)}>
-            <option value="full">Full remaining amount</option>
-            <option value="amount">Partial amount</option>
-            <option value="lines" disabled={lines.length === 0}>Selected lines</option>
-          </select>
-        </label>
-        {mode === "amount" && <label>Amount in {invoice.currency} <input name="amount" required inputMode="decimal" /></label>}
-        {mode === "lines" && <div>
-          <p>Select charges at their billed amounts. VAT is listed separately on the Invoice.</p>
-          {lines.map((line) => <label key={line.key}>
-            <span><input type="checkbox" name="lines" value={line.key} /> {line.label} · {money(line.amountMinor)}</span>
-          </label>)}
-        </div>}
-        <label>Reason <input name="reason" required maxLength={500} /></label>
-        <button type="submit">Issue Credit Note</button>
-      </fieldset>
-    </form>}
+    <div className={styles.creditNotesBody}>
+      {notice && <p role="status">{notice}</p>}
+      {remaining !== undefined && <dl className={styles.facts}>
+        <div><dt>Invoice total</dt><dd className="num">{money(pricing.totalMinor)}</dd></div>
+        <div><dt>Credited so far</dt><dd className="num">{money(pricing.totalMinor - remaining)}</dd></div>
+        <div><dt>Remaining amount available to credit</dt><dd className="num">{money(remaining)}</dd></div>
+      </dl>}
+      <DataTable
+        caption={`Credit Notes for Invoice ${invoice.invoiceNumber}`}
+        columns={columns}
+        rowKey={(note) => note.id}
+        state={loadError ? { status: "error", message: loadError } : notes ? { status: "ready", rows: notes } : { status: "loading" }}
+        empty={{ title: "No Credit Notes issued." }}
+        errorTitle="Could not load Credit Notes"
+        onRetry={() => void refresh()}
+        rowActions={(note) => (
+          <a className={styles.tableLink} href={apiUrl(`${path}/${note.id}/pdf`)}>Download Credit Note {note.creditNoteNumber} PDF</a>
+        )}
+      />
+      {formError && !confirming && <ErrorState title="Credit Note not issued" message={formError} />}
+      {remaining !== undefined && remaining > 0 && <form ref={formRef} onSubmit={prepareCredit} aria-label="Issue Credit Note">
+        <fieldset className={screenStyles.fieldset} disabled={busy}>
+          <legend>Issue Credit Note</legend>
+          <div className={screenStyles.fields}>
+            <SelectField label="Credit method" value={mode} onChange={(event) => setMode(event.currentTarget.value as Mode)} options={[
+              { value: "full", label: "Full remaining amount" },
+              { value: "amount", label: "Partial amount" },
+              { value: "lines", label: "Selected lines", disabled: lines.length === 0 },
+            ]} />
+            {mode === "amount" && <TextField label={`Amount in ${invoice.currency}`} name="amount" required inputMode="decimal" />}
+            <TextField label="Reason" name="reason" required maxLength={500} />
+          </div>
+          {mode === "lines" && <div className={screenStyles.cellStack}>
+            <p>Select charges at their billed amounts. VAT is listed separately on the Invoice.</p>
+            {lines.map((line) => <Checkbox key={line.key} name="lines" value={line.key} label={`${line.label}, ${money(line.amountMinor)}`} />)}
+          </div>}
+          <div><Button type="submit" busy={busy}>Issue Credit Note</Button></div>
+        </fieldset>
+      </form>}
+      <ConfirmDialog
+        open={confirming !== null}
+        title={`Issue a Credit Note for Invoice ${invoice.invoiceNumber}?`}
+        confirmLabel="Issue Credit Note"
+        busy={busy}
+        error={formError || undefined}
+        onCancel={() => { setFormError(""); setConfirming(null); }}
+        onConfirm={() => void issue()}
+      >
+        <p>{confirming?.mode === "amount" ? `Credit ${money(confirming.amountMinor)}.`
+          : confirming?.mode === "lines" ? "Credit the selected charges."
+            : "Credit the full remaining amount."} An issued Credit Note cannot be changed.</p>
+      </ConfirmDialog>
+    </div>
   </details>;
 }

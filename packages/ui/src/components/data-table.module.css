@@ -166,6 +166,8 @@
 
 /* The board: departures signage on the ink band, amber for the figure a row is about. */
 .board {
+  --on-surface-muted: var(--color-paper-2);
+  --on-surface-error: var(--color-error-on-ink);
   --ring: var(--color-accent-2);
   --on-surface: var(--color-paper);
   --surface-hover: var(--color-ink-2);
@@ -288,7 +290,12 @@
   }
 
   .td > * {
+    min-inline-size: 0;
     justify-self: start;
+  }
+
+  .td {
+    overflow-wrap: anywhere;
   }
 
   .td[data-label]::before {

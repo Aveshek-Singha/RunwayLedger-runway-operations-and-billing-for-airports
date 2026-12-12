@@ -1,14 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import {
   OPERATIONS_REPORT_ROLES, operationsReportKind, REVENUE_REPORT_ROLES, revenueReportKind, reportQuerySchema,
   type AirportReport, type OperationsReportKind, type RevenueReportKind, type ReportOptions, type ReportTable,
 } from "@runwayledger/contracts";
+import { Button, type Column, DataTable, ErrorState, LoadingState, SelectField, TextField } from "@runwayledger/ui";
 import { api, issueMessages } from "@/lib/api";
 import { apiUrl } from "@/lib/api-status";
-import { authClient } from "@/lib/auth-client";
+import { AccessLoadError, useAirportAccess } from "../access-load-error";
+import { Screen, Section } from "../screen";
+import screenStyles from "../screen.module.css";
 import styles from "./reports.module.css";
 
 type ReportKind = OperationsReportKind | RevenueReportKind;
@@ -26,21 +28,17 @@ const reportLabels: Record<ReportKind, string> = {
 };
 
 export default function ReportsPage() {
-  const session = authClient.useSession();
-  const airport = authClient.useActiveOrganization();
-  const role = authClient.useActiveMemberRole();
+  const { session, airport, role, loading, failed } = useAirportAccess();
   const showOperations = OPERATIONS_REPORT_ROLES.some((allowed) => allowed === role.data?.role);
   const showRevenue = REVENUE_REPORT_ROLES.some((allowed) => allowed === role.data?.role);
 
-  return <main className={styles.page}>
-    <Link href="/">Home</Link>
-    <h1>{showOperations && showRevenue ? "Reports" : showRevenue ? "Revenue reports" : "Operations reports"}</h1>
-    {session.isPending || airport.isPending || role.isPending ? <p>Loading Airport access…</p>
+  return <Screen title={showOperations && showRevenue ? "Reports" : showRevenue ? "Revenue reports" : "Operations reports"}>
+    {failed ? <AccessLoadError lookup={failed} /> : loading ? <LoadingState label="Loading Airport access…" />
       : session.data && airport.data && (showOperations || showRevenue)
         ? <ReportFilters key={`${airport.data.id}:${role.data?.role}`} path={`/airports/${airport.data.id}/reports`}
           showOperations={showOperations} showRevenue={showRevenue} />
         : <p>Sign in as Management, Finance, ATC, or Airport Admin for the active Airport to view reports.</p>}
-  </main>;
+  </Screen>;
 }
 
 function ReportFilters({ path, showOperations, showRevenue }: { path: string; showOperations: boolean; showRevenue: boolean }) {
@@ -49,6 +47,7 @@ function ReportFilters({ path, showOperations, showRevenue }: { path: string; sh
   const [applied, setApplied] = useState<{ kind: ReportKind; query: string; run: number }>({ kind: initial, query: "", run: 0 });
   const [options, setOptions] = useState<ReportOptions>();
   const [optionError, setOptionError] = useState("");
+  const [optionAttempt, setOptionAttempt] = useState(0);
   const [formError, setFormError] = useState("");
   const revenuePath = `${path}/revenue`;
   const optionsPath = showOperations ? path : revenuePath;
@@ -62,7 +61,7 @@ function ReportFilters({ path, showOperations, showRevenue }: { path: string; sh
       else setOptionError(result.message);
     }).catch(() => { if (active) setOptionError("Could not load report filter options."); });
     return () => { active = false; };
-  }, [optionsPath]);
+  }, [optionAttempt, optionsPath]);
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -89,38 +88,42 @@ function ReportFilters({ path, showOperations, showRevenue }: { path: string; sh
   const reportPath = revenueReportKind.safeParse(applied.kind).success ? revenuePath : path;
 
   return <>
-    <form onSubmit={apply} className={styles.filters}>
-      <label>Report
-        <select value={kind} onChange={(event) => {
-          const selected = groups.flatMap(({ kinds }): ReportKind[] => kinds).find((option) => option === event.currentTarget.value);
-          if (selected) setKind(selected);
-        }}>
-          {groups.map(({ label, kinds }) => <optgroup key={label} label={label}>
-            {kinds.map((option) => <option key={option} value={option}>{reportLabels[option]}</option>)}
-          </optgroup>)}
-        </select>
-      </label>
-      <label>{daily ? "Airport date" : "From Airport date"}<input name="from" type="date" /></label>
-      {!daily && <label>To Airport date <input name="to" type="date" /></label>}
-      <label>Operator
-        <select name="operatorId" disabled={!options}>
-          <option value="">All Operators</option>
-          {options?.operators.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
-      </label>
-      <label>Runway
-        <select name="runwayId" disabled={!options || kind === "live-queue"}>
-          <option value="">All runways</option>
-          {options?.runways.map(({ id, designator }) => <option key={id} value={id}>{designator}</option>)}
-        </select>
-      </label>
-      <button type="submit">Run report</button>
-    </form>
-    {optionError && <p role="alert">{optionError}</p>}
-    {formError && <p role="alert">{formError}</p>}
-    {kind === "live-queue" && <p>The live queue uses the request date. Waiting Movements have no assigned runway.</p>}
-    {daily && <p>Leave the date blank to report on today at the Airport.</p>}
-    {kind === "aircraft-billing" && <p>Dates filter Invoice, Credit Note and payment activity at the Airport.</p>}
+    <Section title="Filter reports">
+      <form onSubmit={apply} className={screenStyles.form} aria-label="Filter reports">
+        <div className={screenStyles.fields}>
+          <label className={styles.reportPicker}>Report
+            <select value={kind} onChange={(event) => {
+              const selected = groups.flatMap(({ kinds }): ReportKind[] => kinds).find((option) => option === event.currentTarget.value);
+              if (selected) setKind(selected);
+            }}>
+              {groups.map(({ label, kinds }) => <optgroup key={label} label={label}>
+                {kinds.map((option) => <option key={option} value={option}>{reportLabels[option]}</option>)}
+              </optgroup>)}
+            </select>
+          </label>
+          <TextField label={daily ? "Airport date" : "From Airport date"} name="from" type="date" />
+          {!daily && <TextField label="To Airport date" name="to" type="date" />}
+          <SelectField label="Operator" name="operatorId" disabled={!options} options={[
+            { value: "", label: "All Operators" },
+            ...(options?.operators ?? []).map(({ id, name }) => ({ value: id, label: name })),
+          ]} />
+          <SelectField label="Runway" name="runwayId" disabled={!options || kind === "live-queue"} options={[
+            { value: "", label: "All runways" },
+            ...(options?.runways ?? []).map(({ id, designator }) => ({ value: id, label: designator })),
+          ]} />
+        </div>
+        {kind === "live-queue" && <p>The live queue uses the request date. Waiting Movements have no assigned runway.</p>}
+        {daily && <p>Leave the date blank to report on today at the Airport.</p>}
+        {kind === "aircraft-billing" && <p>Dates filter Invoice, Credit Note and payment activity at the Airport.</p>}
+        {formError && <ErrorState title="Report not run" message={formError} />}
+        <div><Button type="submit" variant="primary">Run report</Button></div>
+      </form>
+      {optionError && <ErrorState title="Could not load filter options" message={optionError} onRetry={() => {
+        setOptionError("");
+        setOptionAttempt((attempt) => attempt + 1);
+      }} />}
+      {!options && !optionError && <LoadingState label="Loading report filter options…" lines={1} />}
+    </Section>
     <ReportResults key={applied.run} path={`${reportPath}/${applied.kind}`}
       query={applied.query} live={applied.kind === "live-queue"} />
   </>;
@@ -151,37 +154,38 @@ function ReportResults({ path, query, live }: { path: string; query: string; liv
     return () => { active = false; clearTimeout(timer); };
   }, [attempt, live, path, query]);
 
-  if (error) return <p role="alert">{error}{" "}
-    <button type="button" onClick={() => { setError(""); setReport(undefined); setAttempt((value) => value + 1); }}>Retry</button>
-  </p>;
-  if (!report) return <p role="status">Loading report…</p>;
+  if (error) return <ErrorState title="Could not load the report" message={error} onRetry={() => {
+    setError("");
+    setReport(undefined);
+    setAttempt((value) => value + 1);
+  }} />;
+  if (!report) return <LoadingState label="Loading report…" />;
 
   const formats = { csv: "CSV", xlsx: "Excel", pdf: "PDF" };
-  return <section>
-    <h2>{report.title}</h2>
-    <p>Airport time: {report.timezone}{live && " · Refreshes every 10 seconds"}</p>
-    <ul className={styles.exports} aria-label="Report downloads">
-      {Object.entries(formats).map(([format, label]) => {
-        const params = new URLSearchParams(query);
-        params.set("format", format);
-        return <li key={format}><a href={apiUrl(`${path}?${params}`)}>Download {label}</a></li>;
-      })}
-    </ul>
-    {report.tables.map((table) => <ResultTable key={table.title} table={table} />)}
-  </section>;
+  return (
+    <Section title={report.title} description={`Airport time: ${report.timezone}${live ? ". Refreshes every 10 seconds." : ""}`}
+      actions={<ul className={styles.exports} aria-label="Report downloads">
+        {Object.entries(formats).map(([format, label]) => {
+          const params = new URLSearchParams(query);
+          params.set("format", format);
+          return <li key={format}><a href={apiUrl(`${path}?${params}`)}>Download {label}</a></li>;
+        })}
+      </ul>}>
+      {report.tables.map((table) => <ResultTable key={table.title} table={table} showCaption={table.title !== report.title} />)}
+    </Section>
+  );
 }
 
-function ResultTable({ table }: { table: ReportTable }) {
-  return <div className={styles.table}>
-    <table>
-      <caption>{table.title}</caption>
-      <thead><tr>{table.columns.map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
-      <tbody>
-        {table.rows.length === 0 && <tr><td colSpan={table.columns.length}>No results match these filters.</td></tr>}
-        {table.rows.map((row, index) => <tr key={index}>
-          {row.map((value, column) => <td key={column}>{value ?? "—"}</td>)}
-        </tr>)}
-      </tbody>
-    </table>
-  </div>;
+function ResultTable({ table, showCaption }: { table: ReportTable; showCaption: boolean }) {
+  const rows = table.rows.map((values, index) => ({ values, index }));
+  const columns: Column<(typeof rows)[number]>[] = table.columns.map((header, index) => ({
+    key: String(index),
+    header,
+    rowHeader: index === 0,
+    numeric: table.rows.some((row) => typeof row[index] === "number"),
+    cell: ({ values }) => <span className={screenStyles.wrap}>{values[index] ?? "—"}</span>,
+  }));
+
+  return <DataTable caption={table.title} showCaption={showCaption} columns={columns} rowKey={({ index }) => String(index)}
+    state={{ status: "ready", rows }} empty={{ title: "No results match these filters." }} />;
 }
