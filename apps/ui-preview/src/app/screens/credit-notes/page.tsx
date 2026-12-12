@@ -28,7 +28,6 @@ export default function CreditNotesScreen() {
   const notSent = useNotSent();
   const notes = useRows(creditNotes);
   const [kind, setKind] = useState<string | null>("partial");
-  const [amount, setAmount] = useState<number | null>(null);
   const [errors, setErrors] = useState<Partial<Record<"amount" | "reason", string>>>({});
   const [confirming, setConfirming] = useState<number | null>(null);
 
@@ -69,8 +68,8 @@ export default function CreditNotesScreen() {
               label="Issue a Credit Note against Invoice 0041"
               onSubmit={(data) => {
                 const next: typeof errors = {};
-                const value = kind === "full" ? remaining : amount;
-                if (value === null || value <= 0) next.amount = "Enter the amount to credit.";
+                const value = kind === "full" ? remaining : Number(data.get("amountMinor"));
+                if (!Number.isSafeInteger(value) || value <= 0) next.amount = "Enter the amount to credit.";
                 else if (value > remaining) next.amount = `The total credited on Invoice 0041 cannot exceed its total of ${usd(invoice.totalMinor)}. ${usd(remaining)} can still be credited.`;
                 if (!String(data.get("reason") ?? "").trim()) next.reason = "Say why the Invoice is credited.";
                 setErrors(next);
@@ -91,7 +90,7 @@ export default function CreditNotesScreen() {
                   { value: "partial", label: "Part of it" },
                 ]}
               />
-              {kind === "partial" && <MoneyField label="Amount" currency="USD" name="amountMinor" required error={errors.amount} onValueChange={setAmount} />}
+              {kind === "partial" && <MoneyField label="Amount" currency="USD" name="amountMinor" required error={errors.amount} />}
               {kind === "full" && errors.amount && <p className={styles.noteAlert}>{errors.amount}</p>}
               <TextField label="Reason" name="reason" required error={errors.reason} hint="Printed on the Credit Note." />
             </FormPanel>

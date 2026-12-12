@@ -85,7 +85,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  min-block-size: var(--control-h-s);
+  min-block-size: var(--hit);
   margin: 0 calc(var(--space-xs) * -1);
   padding: 0 var(--space-xs);
   border: 0;
@@ -233,7 +233,8 @@
     display: block;
   }
 
-  .table thead {
+  .table thead:not([data-has-sort="true"]),
+  .table thead[data-has-sort="true"] .th:not([data-sort-control="true"]) {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -245,6 +246,22 @@
   .table thead tr,
   .th {
     display: block;
+  }
+
+  .table thead[data-has-sort="true"] tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+
+  .table thead[data-has-sort="true"] .th[data-sort-control="true"] {
+    padding: 0 var(--space-xs);
+    border: 0;
+  }
+
+  .table thead[data-has-sort="true"] .sort {
+    max-inline-size: 100%;
+    white-space: normal;
   }
 
   .table tr {

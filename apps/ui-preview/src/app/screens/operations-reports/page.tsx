@@ -6,7 +6,7 @@ import { activeAirport } from "@/mocks/airports";
 import { type LoggedMovement, landingQueue, movementLog, takeoffQueue } from "@/mocks/movements";
 import { Screen, Section } from "@/screens/kit";
 import { ExportActions, matches, NO_FILTERS, ReportFilterBar, type ReportFilters } from "@/screens/report-kit";
-import { useRetry, useRows } from "@/screens/preview-state";
+import { usePreviewQuery, useRetry, useRows } from "@/screens/preview-state";
 
 const tz = activeAirport.timezone;
 const time = (iso: string) => <AirportTime value={iso} timeZone={tz} />;
@@ -80,7 +80,7 @@ function holdingByOperator(rows: LoggedMovement[]): HoldingRow[] {
 export default function OperationsReportsScreen() {
   const retry = useRetry();
   const [tab, setTab] = useState("awaiting");
-  const [filters, setFilters] = useState<ReportFilters>(NO_FILTERS);
+  const [filters, setFilters] = usePreviewQuery(NO_FILTERS);
   const filtered = movementLog.filter((row) => matches(filters, { at: row.completedAt, operatorName: row.operatorName, runway: row.runway }));
 
   const awaiting: Awaiting[] = [
@@ -105,7 +105,7 @@ export default function OperationsReportsScreen() {
       title="Operations reports"
       description="Five reports on the active Airport's Movements. Days, hours and seasons are the Airport's local time. Management, ATC and Airport Admin can open them."
     >
-      <ReportFilterBar label="Filter operations reports" withRunway onApply={setFilters} />
+      <ReportFilterBar label="Filter operations reports" withRunway filters={filters} onApply={setFilters} />
       <Tabs
         label="Operations reports"
         value={tab}

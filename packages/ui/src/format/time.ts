@@ -43,7 +43,7 @@ export function toAirportWallTime(iso: string, timeZone: string): string {
 
 const WALL_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 
-/** The UTC instant for a wall time read at the Airport, or null when the text is not a date and time. */
+/** The UTC instant for a valid wall time that exists at the Airport. */
 export function fromAirportWallTime(wall: string, timeZone: string): string | null {
   const match = WALL_TIME.exec(wall);
   if (!match) return null;
@@ -51,7 +51,8 @@ export function fromAirportWallTime(wall: string, timeZone: string): string | nu
   const guess = Date.UTC(year, month - 1, day, hour, minute);
   const first = guess - offsetMs(guess, timeZone);
   const instant = guess - offsetMs(first, timeZone);
-  return new Date(instant).toISOString();
+  const iso = new Date(instant).toISOString();
+  return toAirportWallTime(iso, timeZone) === wall ? iso : null;
 }
 
 /** `UTC+06:00` for Asia/Dhaka. */

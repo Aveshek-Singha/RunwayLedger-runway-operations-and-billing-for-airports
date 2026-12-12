@@ -1,16 +1,21 @@
 "use client";
 
-import { useState } from "react";
-import { AirportTime, ErrorState, LoadingState, Tabs } from "@runwayledger/ui";
+import { AirportTime, ErrorState, LoadingState, SelectField } from "@runwayledger/ui";
 import { activeAirport } from "@/mocks/airports";
 import { draftDepartureInvoices, type Invoice } from "@/mocks/invoices";
 import { Facts, Screen, Section, Split } from "@/screens/kit";
 import { InvoiceFacts, InvoiceLines, Totals } from "@/screens/invoice-parts";
-import { usePreviewState, useRetry, useRows } from "@/screens/preview-state";
+import { usePreviewQuery, usePreviewState, useRetry, useRows } from "@/screens/preview-state";
 import styles from "@/screens/screens.module.css";
 
 const tz = activeAirport.timezone;
 const [shortStay, overnight, unpaired] = draftDepartureInvoices as [Invoice, Invoice, Invoice];
+const DEFAULT_DRAFT = { draft: "short" };
+const drafts = [
+  { value: "short", label: `${shortStay.flightNumber}, short stay`, invoice: shortStay },
+  { value: "overnight", label: `${overnight.flightNumber}, overnight`, invoice: overnight },
+  { value: "unpaired", label: `${unpaired.flightNumber}, no Arrival`, invoice: unpaired },
+];
 
 function Stay({ invoice }: { invoice: Invoice }) {
   if (!invoice.stay) {
@@ -62,7 +67,8 @@ function Draft({ invoice }: { invoice: Invoice }) {
 export default function DraftDepartureScreen() {
   const preview = usePreviewState();
   const retry = useRetry();
-  const [tab, setTab] = useState("short");
+  const [{ draft }, setDraft] = usePreviewQuery(DEFAULT_DRAFT);
+  const selected = drafts.find(({ value }) => value === draft) ?? drafts[0]!;
   return (
     <Screen
       title="Draft departure Invoices"
@@ -74,16 +80,11 @@ export default function DraftDepartureScreen() {
       ) : preview === "error" ? (
         <ErrorState title="Could not load the drafts" message="The API did not answer. Check your connection, then retry." onRetry={retry} />
       ) : (
-        <Tabs
-          label="Departure drafts"
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { id: "short", label: `${shortStay.flightNumber}, short stay`, content: <Draft invoice={shortStay} /> },
-            { id: "overnight", label: `${overnight.flightNumber}, overnight`, content: <Draft invoice={overnight} /> },
-            { id: "unpaired", label: `${unpaired.flightNumber}, no Arrival`, content: <Draft invoice={unpaired} /> },
-          ]}
-        />
+        <>
+          <SelectField label="Departure draft" value={selected.value} options={drafts}
+            onChange={(event) => setDraft({ draft: event.currentTarget.value })} />
+          <Draft invoice={selected.invoice} />
+        </>
       )}
     </Screen>
   );

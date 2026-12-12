@@ -1,18 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { AirportTime, Button, Checkbox, type Column, ConfirmDialog, DataTable, FilterBar, formatMoney, SelectField, type SortState, StatusBadge, TextField } from "@runwayledger/ui";
 import { activeAirport } from "@/mocks/airports";
 import { allInvoices, type Invoice } from "@/mocks/invoices";
 import { operators } from "@/mocks/registry";
 import { Screen, Section } from "@/screens/kit";
 import styles from "@/screens/screens.module.css";
-import { useNotSent, useRetry, useRows } from "@/screens/preview-state";
+import { useNotSent, usePreviewQuery, useRetry, useRows } from "@/screens/preview-state";
 
 const tz = activeAirport.timezone;
 
-const HREFS: Record<string, string> = { "DM 7": "/screens/draft-arrival", "EX 96": "/screens/draft-departure", "DM 6": "/screens/draft-departure", "EX 300": "/screens/draft-departure", "SCL 18": "/screens/issued-invoice" };
+const HREFS: Record<string, string> = {
+  "DM 7": "/screens/draft-arrival",
+  "EX 96": "/screens/draft-departure",
+  "DM 6": "/screens/draft-departure?draft=overnight",
+  "EX 300": "/screens/draft-departure?draft=unpaired",
+  "SCL 18": "/screens/issued-invoice",
+};
 
 function name(invoice: Invoice) {
   return invoice.number ? `Invoice ${invoice.number}` : `Draft, ${invoice.flightNumber}`;
@@ -43,7 +49,12 @@ const NO_FILTERS: Filters = { status: "", operator: "", from: "", to: "" };
 export default function InvoicesScreen() {
   const retry = useRetry();
   const notSent = useNotSent();
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [filters, setFilters] = usePreviewQuery(NO_FILTERS);
+  const [filterReset, setFilterReset] = useState(0);
+  function clearFilters() {
+    setFilters(NO_FILTERS);
+    setFilterReset((count) => count + 1);
+  }
   const [sort, setSort] = useState<SortState>({ key: "date", direction: "descending" });
   const [issuing, setIssuing] = useState<Invoice | null>(null);
   const [noRate, setNoRate] = useState(false);
@@ -74,12 +85,14 @@ export default function InvoicesScreen() {
           label="Filter Invoices"
           activeCount={active}
           onApply={(data) => setFilters({ status: String(data.get("status") ?? ""), operator: String(data.get("operator") ?? ""), from: String(data.get("from") ?? ""), to: String(data.get("to") ?? "") })}
-          onClear={() => setFilters(NO_FILTERS)}
+          onClear={clearFilters}
         >
-          <SelectField label="Status" name="status" defaultValue="" options={[{ value: "", label: "Any status" }, { value: "draft", label: "Draft" }, { value: "issued", label: "Issued" }]} />
-          <SelectField label="Operator" name="operator" defaultValue="" options={[{ value: "", label: "Any Operator" }, ...operators.map((operator) => ({ value: operator.id, label: operator.name }))]} />
-          <TextField label="From" name="from" type="date" />
-          <TextField label="To" name="to" type="date" />
+          <Fragment key={JSON.stringify([filterReset, filters])}>
+            <SelectField label="Status" name="status" defaultValue={filters.status} options={[{ value: "", label: "Any status" }, { value: "draft", label: "Draft" }, { value: "issued", label: "Issued" }]} />
+            <SelectField label="Operator" name="operator" defaultValue={filters.operator} options={[{ value: "", label: "Any Operator" }, ...operators.map((operator) => ({ value: operator.id, label: operator.name }))]} />
+            <TextField label="From" name="from" type="date" defaultValue={filters.from} />
+            <TextField label="To" name="to" type="date" defaultValue={filters.to} />
+          </Fragment>
         </FilterBar>
         <DataTable
           caption="Invoices"
@@ -97,7 +110,7 @@ export default function InvoicesScreen() {
           }
           empty={
             active
-              ? { title: "No Invoices match these filters", action: <Button size="small" onClick={() => setFilters(NO_FILTERS)}>Clear filters</Button> }
+              ? { title: "No Invoices match these filters", action: <Button size="small" onClick={clearFilters}>Clear filters</Button> }
               : { title: "No Invoices yet", description: "A draft appears here when ATC records a landing or a departure." }
           }
           footer={state.status === "ready" && state.rows.length > 0 ? <p>{state.rows.length} Invoices</p> : undefined}

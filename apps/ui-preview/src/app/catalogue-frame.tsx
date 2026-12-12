@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
-import { AirportSwitcher, type AirportListState, AppShell, type LinkComponent, type NavGroup, SignedInUser, ToastProvider, useToast } from "@runwayledger/ui";
-import { airports } from "@/mocks/airports";
+import { AirportSwitcher, type AirportListState, AppShell, EmptyState, type LinkComponent, type NavGroup, PageHeader, SignedInUser, ToastProvider, useToast } from "@runwayledger/ui";
+import { activeAirport, airports } from "@/mocks/airports";
 import { GROUP_ORDER, SAMPLE_USERS, SCREENS, screenFor } from "@/screens/registry";
 import { PreviewStateProvider, PreviewStrip, usePreviewState } from "@/screens/preview-state";
 import styles from "@/screens/screens.module.css";
@@ -50,9 +50,11 @@ function Frame({ children }: { children: ReactNode }) {
   const toast = useToast();
   const preview = usePreviewState();
   const [activeId, setActiveId] = useState<string | null>(airports[0]!.id);
-  const [homeActiveId, setHomeActiveId] = useState<string | null>(null);
   const screen = screenFor(pathname);
   const inScreens = pathname.startsWith("/screens");
+  const selectedAirport = airports.find(({ id }) => id === activeId);
+  const missingFixtures = screen && screen.role !== "super_admin" && screen.href !== "/screens/home"
+    && screen.href !== "/screens/aircraft-types" && selectedAirport && selectedAirport.id !== activeAirport.id;
 
   if (screen?.role === "signed_out") {
     return (
@@ -82,11 +84,7 @@ function Frame({ children }: { children: ReactNode }) {
       navigation={inScreens ? screensNav(pathname) : catalogueNav(pathname)}
       airportSwitcher={
         screen?.role === "super_admin" ? undefined : (
-          screen?.href === "/screens/home" ? (
-            <AirportSwitcher state={switcherState} activeId={homeActiveId} onChange={setHomeActiveId} />
-          ) : (
-            <AirportSwitcher state={switcherState} activeId={activeId} onChange={setActiveId} />
-          )
+          <AirportSwitcher state={switcherState} activeId={activeId} onChange={setActiveId} />
         )
       }
       user={
@@ -98,7 +96,12 @@ function Frame({ children }: { children: ReactNode }) {
       }
     >
       {inScreens && <PreviewStrip pathname={pathname} />}
-      {children}
+      {missingFixtures ? (
+        <div className={styles.screen}>
+          <PageHeader title={screen.title} meta={selectedAirport.name} />
+          <EmptyState title={`No sample records for ${selectedAirport.iataCode}`} description={`Choose ${activeAirport.iataCode} to explore the sample records for this screen.`} />
+        </div>
+      ) : children}
     </AppShell>
   );
 }

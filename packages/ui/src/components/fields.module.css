@@ -55,6 +55,7 @@
 .input {
   flex: 1 1 auto;
   min-inline-size: 0;
+  min-block-size: var(--hit);
   inline-size: 100%;
   padding: 0 var(--space-sm);
   border: 0;

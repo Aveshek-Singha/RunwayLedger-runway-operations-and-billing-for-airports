@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Breadcrumbs, type Crumb, type LinkComponent, PageHeader } from "@runwayledger/ui";
 import { activeAirport } from "@/mocks/airports";
@@ -104,12 +105,23 @@ export function FormPanel({
   children: ReactNode;
   label?: string;
 }) {
+  const form = useRef<HTMLFormElement>(null);
+  const [submission, setSubmission] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!submission) return;
+    const invalid = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (invalid instanceof HTMLFieldSetElement) invalid.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
+    else invalid?.focus();
+  }, [submission]);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onSubmit(new FormData(event.currentTarget), event.currentTarget);
+    setSubmission((count) => count + 1);
   }
   return (
-    <form className={styles.form} onSubmit={submit} aria-label={label ?? title} noValidate>
+    <form ref={form} className={styles.form} onSubmit={submit} aria-label={label ?? title} noValidate>
       {title && <h3 className={styles.formTitle}>{title}</h3>}
       {description && <p className={styles.formDescription}>{description}</p>}
       <div className={styles.fields}>{children}</div>

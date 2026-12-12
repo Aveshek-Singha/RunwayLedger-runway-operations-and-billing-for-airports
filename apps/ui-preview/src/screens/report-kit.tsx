@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, FilterBar, SelectField, TextField } from "@runwayledger/ui";
+import { Fragment, useState } from "react";
 import { operators } from "@/mocks/registry";
 import { runways } from "@/mocks/setup";
 import { useNotSent } from "./preview-state";
@@ -26,21 +27,28 @@ export function matches(filters: ReportFilters, row: { at: string; operatorName:
   );
 }
 
-export function ReportFilterBar({ label, withRunway, onApply }: { label: string; withRunway?: boolean; onApply: (filters: ReportFilters) => void }) {
+export function ReportFilterBar({ label, withRunway, filters, onApply }: { label: string; withRunway?: boolean; filters: ReportFilters; onApply: (filters: ReportFilters) => void }) {
+  const [reset, setReset] = useState(0);
   return (
     <FilterBar
       label={label}
+      activeCount={Object.values(filters).filter(Boolean).length}
       onApply={(data) =>
         onApply({ from: String(data.get("from") ?? ""), to: String(data.get("to") ?? ""), operator: String(data.get("operator") ?? ""), runway: String(data.get("runway") ?? "") })
       }
-      onClear={() => onApply(NO_FILTERS)}
+      onClear={() => {
+        onApply(NO_FILTERS);
+        setReset((count) => count + 1);
+      }}
     >
-      <TextField label="From" name="from" type="date" hint="A local day at the Airport." />
-      <TextField label="To" name="to" type="date" />
-      <SelectField label="Operator" name="operator" defaultValue="" options={[{ value: "", label: "Every Operator" }, ...operators.map((operator) => ({ value: operator.id, label: operator.name }))]} />
-      {withRunway && (
-        <SelectField label="Runway" name="runway" defaultValue="" options={[{ value: "", label: "Every runway" }, ...runways.filter((runway) => !runway.retiredAt).map((runway) => ({ value: runway.id, label: runway.designator }))]} />
-      )}
+      <Fragment key={JSON.stringify([reset, filters])}>
+        <TextField label="From" name="from" type="date" defaultValue={filters.from} hint="A local day at the Airport." />
+        <TextField label="To" name="to" type="date" defaultValue={filters.to} />
+        <SelectField label="Operator" name="operator" defaultValue={filters.operator} options={[{ value: "", label: "Every Operator" }, ...operators.map((operator) => ({ value: operator.id, label: operator.name }))]} />
+        {withRunway && (
+          <SelectField label="Runway" name="runway" defaultValue={filters.runway} options={[{ value: "", label: "Every runway" }, ...runways.filter((runway) => !runway.retiredAt).map((runway) => ({ value: runway.id, label: runway.designator }))]} />
+        )}
+      </Fragment>
     </FilterBar>
   );
 }
