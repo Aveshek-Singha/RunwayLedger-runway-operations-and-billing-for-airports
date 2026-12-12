@@ -102,20 +102,22 @@ describe.skipIf(!process.env.DATABASE_URL)("Endpoint access refusals", () => {
   afterAll(async () => { await app?.close(); });
 
   it.each(airportRoutes)("$method $path enforces the Airport and its allowed roles", async ({ method, path, roles }) => {
-    await request(app.getHttpServer())[method](home + path).set("Origin", ORIGIN)
+    const billingWrite = method === "post" && (path.endsWith("/payments") || path.endsWith("/credit-notes"));
+    const send = (session: Agent, airport: string) => {
+      const call = session[method](airport + path).set("Origin", ORIGIN);
+      return billingWrite ? call.send({ idempotencyKey: randomUUID() }) : call;
+    };
+    await send(request.agent(app.getHttpServer()), home)
       .expect("Content-Type", /json/).expect(401, unauthorized);
-    await superAdmin[method](home + path).set("Origin", ORIGIN)
-      .expect("Content-Type", /json/).expect(403, noAirport);
+    await send(superAdmin, home).expect("Content-Type", /json/).expect(403, noAirport);
 
     for (const [role, session] of belonging) {
       if (!roles.includes(role)) {
-        await session[method](home + path).set("Origin", ORIGIN)
-          .expect("Content-Type", /json/).expect(403, wrongRole);
+        await send(session, home).expect("Content-Type", /json/).expect(403, wrongRole);
       }
     }
     const eligibleSession = belonging.find(([role]) => role === roles[0])![1];
-    await eligibleSession[method](other + path).set("Origin", ORIGIN)
-      .expect("Content-Type", /json/).expect(404, wrongAirport);
+    await send(eligibleSession, other).expect("Content-Type", /json/).expect(404, wrongAirport);
   });
 
   it.each<Route>([

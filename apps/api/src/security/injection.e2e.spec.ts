@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import {
   creditNoteSchema, operationsReportKind, revenueReportKind, type AirportReport, type DraftInvoice,
@@ -127,11 +128,12 @@ describe.skipIf(!process.env.DATABASE_URL)("Text handling through the Airport AP
     await finance.post(`${invoicePath}/issue`).set("Origin", ORIGIN).expect(200);
 
     const payment = { amountMinor: 200, method: "O'Brien & Co.", reference: reason };
-    const recorded = await finance.post(`${invoicePath}/payments`).set("Origin", ORIGIN).send(payment).expect(201);
+    const recorded = await finance.post(`${invoicePath}/payments`).set("Origin", ORIGIN)
+      .send({ ...payment, idempotencyKey: randomUUID() }).expect(201);
     expect(recorded.body).toMatchObject(payment);
     const credits = `${invoicePath}/credit-notes`;
     const { body } = await finance.post(credits).set("Origin", ORIGIN)
-      .send({ amountMinor: 100, mode: "amount", reason: pdfReason }).expect(201);
+      .send({ amountMinor: 100, mode: "amount", reason: pdfReason, idempotencyKey: randomUUID() }).expect(201);
     const credit = creditNoteSchema.parse(body);
     expect(credit.reason).toBe(pdfReason);
     expect(creditNoteSchema.array().parse((await finance.get(credits).expect(200)).body)).toEqual([credit]);

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import {
   creditNoteSchema, invoicePricingSchema, recordPaymentSchema,
@@ -245,15 +246,16 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
 
     const creditPath = `${landingPath}/credit-notes`;
     const creditResponse = await money.post(creditPath).set("Origin", ORIGIN)
-      .send({ mode: "amount", amountMinor: 2000, reason: "Agreed reduction" }).expect(201);
+      .send({ mode: "amount", amountMinor: 2000, reason: "Agreed reduction", idempotencyKey: randomUUID() }).expect(201);
     const note = creditNoteSchema.parse(creditResponse.body);
     expect(note).toMatchObject({ invoiceId: landing.id, invoiceNumber: 1, creditNoteNumber: 1, currency: "BDT" });
     const listedNotes = await money.get(creditPath).expect(200);
     expect(creditNoteSchema.array().parse(listedNotes.body)).toEqual([note]);
     await money.get(`${creditPath}/${note.id}/pdf`).expect(200).expect("Content-Type", /application\/pdf/);
 
-    const payment = recordPaymentSchema.parse({ amountMinor: 3000, method: "Bank transfer", reference: "CHAIN-PAYMENT" });
-    const recorded = await money.post(`${landingPath}/payments`).set("Origin", ORIGIN).send(payment).expect(201);
+    const payment = { amountMinor: 3000, method: "Bank transfer", reference: "CHAIN-PAYMENT" };
+    const paymentInput = recordPaymentSchema.parse({ ...payment, idempotencyKey: randomUUID() });
+    const recorded = await money.post(`${landingPath}/payments`).set("Origin", ORIGIN).send(paymentInput).expect(201);
     expect(recorded.body).toMatchObject({ invoiceId: landing.id, currency: "BDT", ...payment });
     const balances = await money.get(`${invoicesPath()}/balances`).expect(200);
     expect(balances.body.invoices).toContainEqual({
@@ -280,7 +282,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Departure draft Invoices", () => {
     const documentPath = `${invoicesPath()}/${invoice.id}`;
     await money.post(`${documentPath}/issue`).set("Origin", ORIGIN).expect(200);
     const { body } = await money.post(`${documentPath}/credit-notes`).set("Origin", ORIGIN)
-      .send({ mode: "amount", amountMinor: 2000, reason: "Airport scope fixture" }).expect(201);
+      .send({ mode: "amount", amountMinor: 2000, reason: "Airport scope fixture", idempotencyKey: randomUUID() }).expect(201);
     const note = creditNoteSchema.parse(body);
     const pdfs = [`${documentPath}/pdf`, `${documentPath}/credit-notes/${note.id}/pdf`];
     for (const path of pdfs) {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { act, createElement, type ComponentType } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -78,6 +79,8 @@ describe("Airport pages render API text literally", () => {
     vi.stubGlobal("self", dom.window);
     vi.stubGlobal("document", dom.window.document);
     vi.stubGlobal("FormData", dom.window.FormData);
+    vi.stubGlobal("localStorage", dom.window.localStorage);
+    vi.stubGlobal("navigator", dom.window.navigator);
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     container = document.createElement("div");
     document.body.append(container);
@@ -117,6 +120,8 @@ describe("Airport pages render API text literally", () => {
   }
 
   it("renders Invoice details, Credit Notes and Payment inputs", async () => {
+    const idempotencyKey = randomUUID();
+    dom.window.localStorage.setItem(`runwayledger:payment:${invoice.id}`, idempotencyKey);
     const balances: BillingBalances = {
       invoices: [{ invoiceId: invoice.id, balanceMinor: 900, currency: "BDT" }],
       operators: [{ operatorId: operator.id, operatorName: operator.name, balanceMinor: "900", currency: "BDT" }],
@@ -147,7 +152,7 @@ describe("Airport pages render API text literally", () => {
     await act(async () => payment.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
     const submission = fetch.mock.calls.find(([, init]) => init.method === "POST");
     expect(JSON.parse(String(submission?.[1].body))).toEqual({
-      amountMinor: 100, method: text("method"), reference: text("reference"),
+      amountMinor: 100, method: text("method"), reference: text("reference"), idempotencyKey,
     });
     expect(container.querySelector("script, img")).toBeNull();
   });
