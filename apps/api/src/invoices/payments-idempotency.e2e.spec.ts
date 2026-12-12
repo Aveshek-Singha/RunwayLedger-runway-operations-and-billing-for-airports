@@ -56,6 +56,16 @@ describe.skipIf(!process.env.DATABASE_URL)("Payment idempotency", () => {
     expect(second.body.id).not.toBe(first.body.id);
   });
 
+  it("records an identical Payment with a new key after success and still replays the original key", async () => {
+    const input = { ...payment, idempotencyKey: randomUUID() };
+    const first = await record(input).expect(201);
+    const second = await record({ ...input, idempotencyKey: randomUUID() }).expect(201);
+    expect(second.body.id).not.toBe(first.body.id);
+    expect((await record(input).expect(201)).body).toEqual(first.body);
+    const { body } = await fixture.money.get(`${fixture.invoicesPath}/balances`).expect(200);
+    expect(body.invoices).toEqual([{ invoiceId: fixture.invoiceId, currency: "BDT", balanceMinor: 9800 }]);
+  });
+
   it("scopes a key to its Airport", async () => {
     const other = await issuedInvoice(app, superAdmin, aircraftTypeId);
     const input = { ...payment, idempotencyKey: randomUUID() };

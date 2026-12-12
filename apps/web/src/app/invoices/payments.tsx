@@ -36,7 +36,9 @@ export function PaymentForm({ invoiceId, currency, busy, record }: {
   }, [invoiceId]);
 
   async function startPayment(form: HTMLFormElement) {
-    if (inFlight.current) return;
+    if (busy || inFlight.current) return;
+    inFlight.current = true;
+    setPending(true);
     setError("");
     try {
       const value = await invoiceSubmissionKey("payment", invoiceId, true);
@@ -45,6 +47,9 @@ export function PaymentForm({ invoiceId, currency, busy, record }: {
       setCompleted(false);
     } catch {
       setError("Could not start a new Payment.");
+    } finally {
+      inFlight.current = false;
+      setPending(false);
     }
   }
 
@@ -70,6 +75,12 @@ export function PaymentForm({ invoiceId, currency, busy, record }: {
       if (await record(parsed.data)) {
         form.reset();
         setCompleted(true);
+        try {
+          setKey(await invoiceSubmissionKey("payment", invoiceId, true, key));
+          setCompleted(false);
+        } catch {
+          setError("The Payment was recorded. Start a new Payment to continue.");
+        }
       }
     } finally {
       inFlight.current = false;
