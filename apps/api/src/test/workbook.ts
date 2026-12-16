@@ -15,6 +15,10 @@ export function readWorkbook(bytes: Buffer) {
     .map(([, contents]) => Buffer.from(contents).toString("utf8"));
   return {
     hasFormulas: sheets.some((sheet) => /<f(?:\s|>|\/)/.test(sheet)),
+    numericCells: sheets.flatMap((sheet) =>
+      [...sheet.matchAll(/<c\b(?![^>]*\bt="s")[^>]*><v>([^<]+)<\/v><\/c>/g)]
+        .map(([, value]) => Number(value)),
+    ),
     textCells: sheets.flatMap((sheet) =>
       [...sheet.matchAll(/<c\b[^>]*\bt="s"[^>]*><v>(\d+)<\/v><\/c>/g)]
         .map(([, index]) => values[Number(index)]),

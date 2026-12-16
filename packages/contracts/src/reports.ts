@@ -29,4 +29,10 @@ export const reportQuerySchema = z.strictObject({
 export type ReportQuery = z.infer<typeof reportQuerySchema>;
 export type ReportCell = string | number | null;
 export type ReportTable = { title: string; columns: string[]; rows: ReportCell[][] };
-export type AirportReport = { title: string; timezone: string; tables: ReportTable[] };
+export type AirportReport = {
+  title: string;
+  timezone: string;
+  /** Resolved Airport day for Daily revenue, including when the request omitted a date. */
+  airportDate?: string;
+  tables: ReportTable[];
+};
