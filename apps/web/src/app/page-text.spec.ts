@@ -22,14 +22,14 @@ const { JSDOM } = requireUi("jsdom") as {
   };
 };
 
-const access = vi.hoisted(() => ({ role: "finance" as AirportRole }));
+const access = vi.hoisted(() => ({ role: "finance" as AirportRole, airportId: "fixture" }));
 // The pages use Next.js aliases, which the standalone Vitest config does not resolve.
 vi.mock("@/lib/api", () => import("../lib/api"));
 vi.mock("@/lib/api-status", () => import("../lib/api-status"));
 vi.mock("./access-load-error", () => ({
   useAirportAccess: () => ({
     session: { data: { user: { id: "viewer" } } },
-    airport: { data: { id: "fixture", name: "Fixture Airport" } },
+    airport: { data: { id: access.airportId, name: "Fixture Airport" } },
     role: { data: { role: access.role } },
     loading: false,
     failed: null,
@@ -74,6 +74,7 @@ describe("Airport pages render API text literally", () => {
   let container: HTMLDivElement;
 
   beforeEach(() => {
+    access.airportId = "fixture";
     dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost:3001" });
     vi.stubGlobal("window", dom.window);
     vi.stubGlobal("self", dom.window);
@@ -205,6 +206,80 @@ describe("Airport pages render API text literally", () => {
     shows(table("Stands"), stand.designator);
     shows(table("Operators"), operator.name, operator.icaoCode, operator.iataCode!, operator.billingContact);
     shows(table("Aircraft"), aircraft.registration, operator.name, type.icaoCode);
+  });
+
+  it("only offers downloads for the last run and pins today's Airport date", async () => {
+    const operatorId = randomUUID();
+    const runwayId = randomUUID();
+    const day = "2030-01-08";
+    const daily = {
+      title: "Daily revenue", timezone: "Asia/Dhaka", airportDate: day,
+      tables: [{ title: "Daily revenue", columns: ["Airport date", "Net"], rows: [[day, 162.5]] }],
+    };
+    await render(ReportsPage, "finance", {
+      [`${prefix}/reports/revenue/options`]: {
+        operators: [{ id: operatorId, name: "Domestic" }], runways: [{ id: runwayId, designator: "17/35" }],
+      },
+      [`${prefix}/reports/revenue/daily-revenue`]: daily,
+    });
+    const form = container.querySelector("form")!;
+    const downloads = () => [...container.querySelectorAll<HTMLAnchorElement>("[aria-label='Report downloads'] a")]
+      .map((link) => new URL(link.href).searchParams);
+    async function edit(selector: string, value: string) {
+      const field = form.querySelector<HTMLInputElement | HTMLSelectElement>(selector)!;
+      await act(async () => {
+        field.value = value;
+        field.dispatchEvent(new dom.window.Event(field.tagName === "INPUT" ? "input" : "change", { bubbles: true }));
+      });
+    }
+    for (const [selector, value, original] of [
+      ["select", "date-range-revenue", "daily-revenue"],
+      ["[name=from]", "2030-01-07", ""],
+      ["[name=operatorId]", operatorId, ""],
+      ["[name=runwayId]", runwayId, ""],
+    ] as const) {
+      await edit(selector, value);
+      expect(downloads(), selector).toHaveLength(0);
+      shows(container, "Filters changed");
+      await edit(selector, original);
+      expect(downloads().map((params) => params.get("from"))).toEqual([day, day, day]);
+    }
+    await edit("[name=operatorId]", operatorId);
+    await edit("[name=runwayId]", runwayId);
+    await act(async () => form.requestSubmit());
+    shows(container, "Domestic", "17/35", day, "Asia/Dhaka");
+    expect(downloads().map((params) => Object.fromEntries(params))).toEqual(
+      ["csv", "xlsx", "pdf"].map((format) => ({ format, from: day, operatorId, runwayId })),
+    );
+    await edit("select", "date-range-revenue");
+    await edit("[name=from]", day);
+    await edit("[name=to]", "2030-01-07");
+    await act(async () => form.requestSubmit());
+    shows(container, "Report not run");
+    expect(downloads()).toHaveLength(0);
+  });
+
+  it("discards late results and downloads after an Airport switch", async () => {
+    const path = "/reports/revenue";
+    const daily = { title: "Daily revenue", timezone: "Asia/Dhaka", airportDate: "2030-01-08", tables: [] };
+    const options = { operators: [], runways: [] };
+    const fetch = await render(ReportsPage, "finance", {
+      [`${prefix}${path}/options`]: options,
+      [`${prefix}${path}/daily-revenue`]: daily,
+      [`/airports/other${path}/options`]: options,
+      [`/airports/other${path}/daily-revenue`]: daily,
+    });
+    let finish!: (response: Response) => void;
+    fetch.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    await act(async () => container.querySelector("form")!.requestSubmit());
+    expect(container.querySelector("[aria-label='Report downloads']")).toBeNull();
+    access.airportId = "other";
+    await act(async () => root.render(createElement(ToastProvider, { children: createElement(ReportsPage) })));
+    await act(async () => finish(Response.json({ ...daily, title: "Old Airport" })));
+    expect(container.textContent).not.toContain("Old Airport");
+    const links = container.querySelectorAll<HTMLAnchorElement>("[aria-label='Report downloads'] a");
+    expect(links).toHaveLength(3);
+    for (const link of links) expect(link.href).toContain("/airports/other/");
   });
 
   it("renders report headings and cell text", async () => {

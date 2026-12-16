@@ -4,6 +4,7 @@ import type { Airport, AirportReport, AirportRole } from "@runwayledger/contract
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ConfigurationClock } from "../runway-configuration/configuration-clock";
 import { TenantDatabase } from "../tenancy";
+import { readWorkbook } from "../test/workbook";
 import {
   addAirportAdmin, type Agent, bootApp, createAirport, ORIGIN, PASSWORD,
   signIn, signInAsNewSuperAdmin, testEmail,
@@ -110,8 +111,10 @@ describe.skipIf(!process.env.DATABASE_URL)("Revenue reports", () => {
 
   it("closes each Airport day using issued Invoices and Credit Notes at their stored rates", async () => {
     const today: AirportReport = (await finance.get(`${path()}/daily-revenue`).expect(200)).body;
+    expect(today.airportDate).toBe("2030-01-08");
     expect(today.tables[0]?.rows).toEqual([["2030-01-08", 250, 25.31, 224.69]]);
     const previous: AirportReport = (await finance.get(`${path()}/daily-revenue?from=2030-01-07`).expect(200)).body;
+    expect(previous.airportDate).toBe("2030-01-07");
     expect(previous.tables[0]?.rows).toEqual([["2030-01-07", 221.71, 0, 221.71]]);
   });
 
@@ -193,16 +196,18 @@ describe.skipIf(!process.env.DATABASE_URL)("Revenue reports", () => {
     const period = { from: "2030-01-08", to: "2030-01-08" };
     for (const [kind, sample] of cases) {
       const url = `${path()}/${kind}`;
-      const csv = await finance.get(url).query({ ...period, format: "csv" })
+      const filters = kind === "daily-revenue" ? { from: period.from } : period;
+      const csv = await finance.get(url).query({ ...filters, format: "csv" })
         .expect(200).expect("Content-Type", /text\/csv/)
         .expect("Content-Disposition", `attachment; filename="${kind}.csv"`);
       expect(csv.text).toContain(sample);
+      if (kind === "daily-revenue") expect(csv.text).toContain('"2030-01-08",250,25.31,224.69');
       expect(csv.text).not.toContain("QREV4");
       for (const [format, media, signature] of [
         ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "504b0304"],
         ["pdf", "application/pdf", "255044462d"],
       ] as const) {
-        const file = await finance.get(url).query({ ...period, format }).buffer(true)
+        const file = await finance.get(url).query({ ...filters, format }).buffer(true)
           .parse((response, callback) => {
             const chunks: Buffer[] = [];
             response.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -210,6 +215,16 @@ describe.skipIf(!process.env.DATABASE_URL)("Revenue reports", () => {
           }).expect(200).expect("Content-Type", media)
           .expect("Content-Disposition", `attachment; filename="${kind}.${format}"`);
         expect((file.body as Buffer).toString("hex").startsWith(signature)).toBe(true);
+        if (kind !== "daily-revenue") continue;
+        if (format === "xlsx") {
+          const workbook = readWorkbook(file.body);
+          expect(workbook.textCells).toContain(period.from);
+          expect(workbook.numericCells).toEqual([250, 25.31, 224.69]);
+        } else {
+          const text = [...(file.body as Buffer).toString("latin1").matchAll(/<([0-9a-f]+)>/gi)]
+            .map(([, hex]) => Buffer.from(hex!, "hex").toString("latin1")).join("");
+          for (const value of [period.from, "250", "25.31", sample]) expect(text).toContain(value);
+        }
       }
     }
   }, 20_000);

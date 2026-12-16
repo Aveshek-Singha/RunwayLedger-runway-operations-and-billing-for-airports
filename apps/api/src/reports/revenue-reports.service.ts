@@ -135,7 +135,7 @@ export class RevenueReportsService {
       const daily = kind === "daily-revenue";
       const title = daily ? "Daily revenue" : "Date-range revenue";
       const totals = amountCells(total);
-      return { title, timezone, tables: [{
+      return { title, timezone, airportDate: daily ? day : undefined, tables: [{
         title,
         columns: daily ? ["Airport date", ...columns] : columns,
         rows: [daily ? [day, ...totals] : totals],
