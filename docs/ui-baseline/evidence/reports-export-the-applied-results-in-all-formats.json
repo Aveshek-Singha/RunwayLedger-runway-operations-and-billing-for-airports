@@ -1,0 +1,340 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/live-queue",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/live-queue",
+      "queryKeys": [
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/live-queue",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/live-queue",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/live-queue",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/holding",
+      "queryKeys": [
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/holding",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/holding",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/holding",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/movements",
+      "queryKeys": [
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/movements",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/movements",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/movements",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/clearances",
+      "queryKeys": [
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/clearances",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/clearances",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/clearances",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/peak-traffic",
+      "queryKeys": [
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/peak-traffic",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/peak-traffic",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/peak-traffic",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/daily-revenue",
+      "queryKeys": [
+        "from"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/daily-revenue",
+      "queryKeys": [
+        "format",
+        "from"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/daily-revenue",
+      "queryKeys": [
+        "format",
+        "from"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/daily-revenue",
+      "queryKeys": [
+        "format",
+        "from"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/date-range-revenue",
+      "queryKeys": [
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/date-range-revenue",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/date-range-revenue",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/date-range-revenue",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/operator-revenue",
+      "queryKeys": [
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/operator-revenue",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/operator-revenue",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/operator-revenue",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/aircraft-billing",
+      "queryKeys": [
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/aircraft-billing",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/aircraft-billing",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/aircraft-billing",
+      "queryKeys": [
+        "format",
+        "from",
+        "to"
+      ]
+    }
+  ],
+  "errors": 0,
+  "consoleErrors": 0,
+  "consoleKinds": {},
+  "maxSockets": 0,
+  "sockets": 0
+}

@@ -1,0 +1,685 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/request-landing",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/a7c53835-654b-4677-9c3b-496f96717315/clear-to-land",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/a7c53835-654b-4677-9c3b-496f96717315/record-landing",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/a7c53835-654b-4677-9c3b-496f96717315/assign-stand",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/movements",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/movements/69899ecc-af92-4046-aa0c-b41944b81b65/history",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/movements/a7c53835-654b-4677-9c3b-496f96717315/history",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/movements/a7c53835-654b-4677-9c3b-496f96717315/corrections",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures/request-takeoff",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures/1c0de39e-7cd9-487a-9f9e-34c9ff3af73e/clear-for-takeoff",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures/1c0de39e-7cd9-487a-9f9e-34c9ff3af73e/record-departure",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/balances",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/balances",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/366540d9-f549-4e12-b6da-4c76926f74b4/manual-lines",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/balances",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/366540d9-f549-4e12-b6da-4c76926f74b4/manual-lines/9334a009-e26d-4b3f-8689-863487c55bf0/remove",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/balances",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/366540d9-f549-4e12-b6da-4c76926f74b4/issue",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/balances",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/366540d9-f549-4e12-b6da-4c76926f74b4/payments",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/366540d9-f549-4e12-b6da-4c76926f74b4/payments",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/balances",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/366540d9-f549-4e12-b6da-4c76926f74b4/credit-notes",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/366540d9-f549-4e12-b6da-4c76926f74b4/credit-notes",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/366540d9-f549-4e12-b6da-4c76926f74b4/credit-notes",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/balances",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/366540d9-f549-4e12-b6da-4c76926f74b4/credit-notes",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/366540d9-f549-4e12-b6da-4c76926f74b4/credit-notes",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/balances",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/366540d9-f549-4e12-b6da-4c76926f74b4/credit-notes/305027cd-6a06-4c77-a508-75da15c696ce/pdf",
+      "queryKeys": []
+    }
+  ],
+  "errors": 0,
+  "consoleErrors": 3,
+  "consoleKinds": {
+    "http-401": 2,
+    "ERR_FAILED": 1
+  },
+  "maxSockets": 1,
+  "sockets": 0
+}

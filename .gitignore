@@ -24,3 +24,7 @@ apps/api/src/generated/
 Thumbs.db
 .vscode/
 .idea/
+
+# Playwright browser evidence and reports
+**/test-results/
+**/playwright-report/

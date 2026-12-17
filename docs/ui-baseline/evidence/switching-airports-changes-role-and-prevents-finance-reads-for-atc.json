@@ -1,0 +1,81 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/movements",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/movements/69899ecc-af92-4046-aa0c-b41944b81b65/history",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000002/movements",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000002",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000002/movements/c2538fed-eccd-4c67-a4cf-af74b4e110d8/history",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000002/invoices",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000002",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000002/invoices/balances",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/balances",
+      "queryKeys": []
+    }
+  ],
+  "errors": 0,
+  "consoleErrors": 1,
+  "consoleKinds": {
+    "http-403": 1
+  },
+  "maxSockets": 0,
+  "sockets": 0
+}
