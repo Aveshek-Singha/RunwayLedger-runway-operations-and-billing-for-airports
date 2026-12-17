@@ -1,0 +1,218 @@
+[
+  {
+    "kind": "live-queue",
+    "title": "Live clearance queue",
+    "tables": 1,
+    "rows": 1,
+    "format": "csv",
+    "sha256": "59de4cee45f9e24501c56ac910117f3d9056bf0637191fa4ed93ea23309d6a00"
+  },
+  {
+    "kind": "live-queue",
+    "title": "Live clearance queue",
+    "tables": 1,
+    "rows": 1,
+    "format": "xlsx",
+    "sha256": "960cd7b37d98f5b86232868f1696eb1acf0ef08d66b3b10ba5096306081c7388"
+  },
+  {
+    "kind": "live-queue",
+    "title": "Live clearance queue",
+    "tables": 1,
+    "rows": 1,
+    "format": "pdf",
+    "sha256": "2a660df56dc443898766c117ab41c9ab13063600097d5d0e49a475494f76f013"
+  },
+  {
+    "kind": "holding",
+    "title": "Average holding before landing clearance",
+    "tables": 1,
+    "rows": 1,
+    "format": "csv",
+    "sha256": "a6c621e999df3b4c6929c3bb58b2cfe00f3b507d97758b33c9388eed87ddf921"
+  },
+  {
+    "kind": "holding",
+    "title": "Average holding before landing clearance",
+    "tables": 1,
+    "rows": 1,
+    "format": "xlsx",
+    "sha256": "1a5a624137de869b7a2a0e08f0c78ff73cdb96baf425da8438e0cc5cd1ff2cdf"
+  },
+  {
+    "kind": "holding",
+    "title": "Average holding before landing clearance",
+    "tables": 1,
+    "rows": 1,
+    "format": "pdf",
+    "sha256": "662c32f2943a41294b59a9bd931b6f0bd1b7ddaa2f868deb127447a65201748a"
+  },
+  {
+    "kind": "movements",
+    "title": "Aircraft Movement report",
+    "tables": 1,
+    "rows": 2,
+    "format": "csv",
+    "sha256": "f873d8abaf56684168e7c704d53ea76b2413287bff17a6dbdaababa9fdf503cd"
+  },
+  {
+    "kind": "movements",
+    "title": "Aircraft Movement report",
+    "tables": 1,
+    "rows": 2,
+    "format": "xlsx",
+    "sha256": "ae082cc17a2688a0cf10e62bcb43efbb63ab8e43bcf9124a39965584ef792b25"
+  },
+  {
+    "kind": "movements",
+    "title": "Aircraft Movement report",
+    "tables": 1,
+    "rows": 2,
+    "format": "pdf",
+    "sha256": "0f306d7f59daeb1b8491aa0532300e2b65ce4d449a172592d4e87dfd60e2aff8"
+  },
+  {
+    "kind": "clearances",
+    "title": "Landing and take-off clearances",
+    "tables": 1,
+    "rows": 2,
+    "format": "csv",
+    "sha256": "6eeaf794db857ca833ed8ea3855b263b81a32988a87e7358d3261fa526e4f6cc"
+  },
+  {
+    "kind": "clearances",
+    "title": "Landing and take-off clearances",
+    "tables": 1,
+    "rows": 2,
+    "format": "xlsx",
+    "sha256": "914c40b4c459ba7d8dcba81414f61267a7ef3bd80d2d816c2757de3d9f9b0cc4"
+  },
+  {
+    "kind": "clearances",
+    "title": "Landing and take-off clearances",
+    "tables": 1,
+    "rows": 2,
+    "format": "pdf",
+    "sha256": "7ce91623f2d4ea38636fb65399b59d0e60c78e93de5cd8f27e86e7b1840405d5"
+  },
+  {
+    "kind": "peak-traffic",
+    "title": "Peak traffic analysis",
+    "tables": 3,
+    "rows": 4,
+    "format": "csv",
+    "sha256": "a0ea2eb71f089f1da140cd798c53e7b9799c46236a5027f43d8dcc7178bd9153"
+  },
+  {
+    "kind": "peak-traffic",
+    "title": "Peak traffic analysis",
+    "tables": 3,
+    "rows": 4,
+    "format": "xlsx",
+    "sha256": "48626b06e3677e3b83fe676f81368750ac660d4828216b1dcd52bc95a7a61950"
+  },
+  {
+    "kind": "peak-traffic",
+    "title": "Peak traffic analysis",
+    "tables": 3,
+    "rows": 4,
+    "format": "pdf",
+    "sha256": "b80e8114ea7f949f54526eddd5c7c7ced7f598ea74815e2a2b8569a861b62260"
+  },
+  {
+    "kind": "daily-revenue",
+    "title": "Daily revenue",
+    "tables": 1,
+    "rows": 1,
+    "format": "csv",
+    "sha256": "bb1c9c48d8c89b2b066c5570d6aa616c3a4f5a7d31bb6a56fa4b5f973d351c44"
+  },
+  {
+    "kind": "daily-revenue",
+    "title": "Daily revenue",
+    "tables": 1,
+    "rows": 1,
+    "format": "xlsx",
+    "sha256": "3fa622d670607a5000011b07eaa037041338640f9504586df3e78ea1a6d57643"
+  },
+  {
+    "kind": "daily-revenue",
+    "title": "Daily revenue",
+    "tables": 1,
+    "rows": 1,
+    "format": "pdf",
+    "sha256": "1de174b6e1d2cbb1bc6649d90a1a09c502f6b59ba42bdbe59f96c2fbb99e86f3"
+  },
+  {
+    "kind": "date-range-revenue",
+    "title": "Date-range revenue",
+    "tables": 1,
+    "rows": 1,
+    "format": "csv",
+    "sha256": "bc08d1ea0ebb88d9400a0d19adc0e90248c1ecd7c0a82c5304ef73d70a8b0fc9"
+  },
+  {
+    "kind": "date-range-revenue",
+    "title": "Date-range revenue",
+    "tables": 1,
+    "rows": 1,
+    "format": "xlsx",
+    "sha256": "881ea69a57f07530ae259605f250bc109512a77de474fbbec2026aedcb1e550c"
+  },
+  {
+    "kind": "date-range-revenue",
+    "title": "Date-range revenue",
+    "tables": 1,
+    "rows": 1,
+    "format": "pdf",
+    "sha256": "4676b5be7e7e3b9ac494123df17122d89fbd40f7aa34f1e74d89585e0a49b723"
+  },
+  {
+    "kind": "operator-revenue",
+    "title": "Operator revenue",
+    "tables": 1,
+    "rows": 2,
+    "format": "csv",
+    "sha256": "329f6490d17e251b3abc0a9c4e2615ddb52689689eccafba8a17a9b52bd02e15"
+  },
+  {
+    "kind": "operator-revenue",
+    "title": "Operator revenue",
+    "tables": 1,
+    "rows": 2,
+    "format": "xlsx",
+    "sha256": "4e97734319f982a3b7b040624e5283b524c47d0dfc5949113798e476bffba397"
+  },
+  {
+    "kind": "operator-revenue",
+    "title": "Operator revenue",
+    "tables": 1,
+    "rows": 2,
+    "format": "pdf",
+    "sha256": "5b52df63a07bd02de6245cf79da3ab95e12f8ef8ebba9d04377a6d3879a177e6"
+  },
+  {
+    "kind": "aircraft-billing",
+    "title": "Aircraft billing",
+    "tables": 5,
+    "rows": 8,
+    "format": "csv",
+    "sha256": "a5329ab2caf0436a9723882edc3ec24eb445cd8fabd89fbd76c406ab017ed7fc"
+  },
+  {
+    "kind": "aircraft-billing",
+    "title": "Aircraft billing",
+    "tables": 5,
+    "rows": 8,
+    "format": "xlsx",
+    "sha256": "ce2e08d2bcfbea6a49b7e2d4f14269348f0baec7c85a2880beb232adcbbe6f74"
+  },
+  {
+    "kind": "aircraft-billing",
+    "title": "Aircraft billing",
+    "tables": 5,
+    "rows": 8,
+    "format": "pdf",
+    "sha256": "f9f3daf830a87086c86103bbdfe1a9d42a07c5bc8e0de589672e8b10034dcdd6"
+  }
+]

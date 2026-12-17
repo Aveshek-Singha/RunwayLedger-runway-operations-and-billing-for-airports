@@ -1,0 +1,31 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    }
+  ],
+  "errors": 0,
+  "consoleErrors": 4,
+  "consoleKinds": {
+    "http-401": 4
+  },
+  "maxSockets": 0,
+  "sockets": 0
+}

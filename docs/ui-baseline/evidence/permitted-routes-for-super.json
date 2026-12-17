@@ -1,0 +1,29 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/aircraft-types",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/aircraft-types/audit-log",
+      "queryKeys": []
+    }
+  ],
+  "errors": 0,
+  "consoleErrors": 0,
+  "consoleKinds": {},
+  "maxSockets": 0,
+  "sockets": 0
+}

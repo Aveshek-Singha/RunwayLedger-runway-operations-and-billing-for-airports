@@ -1,0 +1,36 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/runways",
+      "queryKeys": [
+        "includeRetired"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/operating-hours",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/audit-log",
+      "queryKeys": []
+    }
+  ],
+  "errors": 0,
+  "consoleErrors": 0,
+  "consoleKinds": {},
+  "maxSockets": 0,
+  "sockets": 0
+}

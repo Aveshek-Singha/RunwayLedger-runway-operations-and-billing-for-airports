@@ -1,0 +1,59 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/invoices/balances",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/daily-revenue",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/revenue/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/movements",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/movements/69899ecc-af92-4046-aa0c-b41944b81b65/history",
+      "queryKeys": []
+    }
+  ],
+  "errors": 0,
+  "consoleErrors": 0,
+  "consoleKinds": {},
+  "maxSockets": 0,
+  "sockets": 0
+}

@@ -1,0 +1,26 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/aircraft-types",
+      "queryKeys": []
+    }
+  ],
+  "errors": 0,
+  "consoleErrors": 2,
+  "consoleKinds": {
+    "http-400": 2
+  },
+  "maxSockets": 0,
+  "sockets": 0
+}

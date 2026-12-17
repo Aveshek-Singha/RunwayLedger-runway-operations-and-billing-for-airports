@@ -1,0 +1,295 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/arrivals/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/departures",
+      "queryKeys": []
+    }
+  ],
+  "errors": 0,
+  "consoleErrors": 0,
+  "consoleKinds": {},
+  "maxSockets": 1,
+  "sockets": 1
+}

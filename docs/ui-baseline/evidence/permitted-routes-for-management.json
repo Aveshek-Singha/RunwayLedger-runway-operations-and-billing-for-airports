@@ -1,0 +1,103 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "POST",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/socket.io/",
+      "queryKeys": [
+        "EIO",
+        "sid",
+        "t",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/live-board",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/live-queue",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/reports/options",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/movements",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001",
+      "queryKeys": []
+    },
+    {
+      "method": "GET",
+      "path": "/airports/20000000-0000-4000-8000-000000000001/movements/69899ecc-af92-4046-aa0c-b41944b81b65/history",
+      "queryKeys": []
+    }
+  ],
+  "errors": 0,
+  "consoleErrors": 0,
+  "consoleKinds": {},
+  "maxSockets": 1,
+  "sockets": 0
+}
